@@ -1,5 +1,5 @@
 import type { Platform, WatchMode } from '../shared/types';
-import { getChatContainer, getNormalCommentContainer, getAuthorId, getMessageText } from '../shared/selectors';
+import { getChatContainer, getNormalCommentContainer, detectWatchMode, getAuthorId, getMessageText } from '../shared/selectors';
 import type { FilterState } from '../shared/types';
 import { processElement as filterElement, restoreRuleHidden } from './filter';
 import { checkToxic, invalidateToxic } from './toxic';
@@ -66,16 +66,21 @@ function attemptMount(
       return;
     }
     retryTimer = setTimeout(
-        () => attemptMount(platform, mode, state, onFiltered, onBan, attempt + 1),
+        () => attemptMount(platform, detectWatchMode(), state, onFiltered, onBan, attempt + 1),
         RETRY_INTERVAL_MS,
     );
     return;
   }
 
+  const snapshots = new WeakMap<Element, string>();
   const apply = (el: Element) => {
     const target = el.matches('ytd-comment-thread-renderer') ? el.querySelector('ytd-comment-renderer') ?? el : el;
-    const result = filterElement(target, platform, state, onBan);
     const snapshot = JSON.stringify([getAuthorId(target, platform), getMessageText(target, platform)]);
+    if (snapshots.get(target) !== snapshot) {
+      restoreRuleHidden(target as HTMLElement);
+      snapshots.set(target, snapshot);
+    }
+    const result = filterElement(target, platform, state, onBan);
     const count = () => {
       if (counted.get(target) === snapshot) return;
       counted.set(target, snapshot);
@@ -97,20 +102,52 @@ function attemptMount(
   else scheduleProcess(scanExisting, 500);
 
   const delay = normal || mode === 'archive' ? 100 : PROCESS_DELAY[platform];
+  const pending = new Set<Element>();
+  const queue = (element: Element): void => {
+    if (pending.has(element)) return;
+    pending.add(element);
+    const run = () => {
+      pending.delete(element);
+      if (container.contains(element)) apply(element);
+    };
+    if (delay > 0) scheduleProcess(run, delay);
+    else run();
+  };
+
+  const containingComment = (node: Node): Element | null => {
+    let element = node.nodeType === 1 ? node as Element : node.parentElement;
+    if (normal) {
+      const comment = element?.closest(normalComments);
+      return comment && container.contains(comment) ? comment : null;
+    }
+    while (element && element !== container) {
+      if (element.parentElement === container) return element;
+      element = element.parentElement;
+    }
+    return null;
+  };
+
   observer = new MutationObserver(mutations => {
     for (const mutation of mutations) {
+      const existing = containingComment(mutation.target);
+      if (existing) queue(existing);
       for (const node of mutation.addedNodes) {
-        if (!(node instanceof Element)) continue;
-        const process = () => {
-          if (!container.contains(node)) return;
-          if (!normal || node.matches(normalComments)) apply(node);
-          else node.querySelectorAll(normalComments).forEach(apply);
-        };
-        if (delay > 0) scheduleProcess(process, delay);
-        else process();
+        // Live chat elements belong to the iframe's DOM realm.
+        if (node.nodeType !== 1) continue;
+        const element = node as Element;
+        if (normal) {
+          if (element.matches(normalComments)) queue(element);
+          element.querySelectorAll(normalComments).forEach(queue);
+        } else if (element.parentElement === container) queue(element);
       }
     }
   });
-  observer.observe(container, { childList: true, subtree: normal });
+  observer.observe(container, {
+    childList: true,
+    subtree: true,
+    characterData: true,
+    attributes: true,
+    attributeFilter: ['href', 'data-a-user'],
+  });
   console.info(`[Saiji] Observer マウント完了 (${platform} / ${mode})`);
 }

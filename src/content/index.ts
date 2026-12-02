@@ -1,6 +1,6 @@
 import type { Message } from '../shared/types';
 import { getStorageAll } from '../shared/storage';
-import { detectPlatform, detectWatchMode, getAuthorId } from '../shared/selectors';
+import { detectPlatform, detectWatchMode, getAuthorId, authorBanKey } from '../shared/selectors';
 import type { FilterState } from '../shared/types';
 import { mountObserver, dismountObserver } from './observer';
 import { mountCommentLock, dismountCommentLock } from './commentLock';
@@ -69,7 +69,7 @@ function mountMuteButtons(): void {
       if (!authorId || button.disabled) return;
       button.disabled = true;
       try {
-        const result = await chrome.runtime.sendMessage({ type: 'ADD_TO_BLACKLIST', authorId } satisfies Message);
+        const result = await chrome.runtime.sendMessage({ type: 'ADD_TO_BLACKLIST', authorId: authorBanKey('youtube', authorId) } satisfies Message);
         if (!result?.ok) console.warn('[Saiji] failed to mute user');
       } catch (error) {
         console.warn('[Saiji] failed to mute user', error);

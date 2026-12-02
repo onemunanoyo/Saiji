@@ -29,6 +29,7 @@ function fakeElement() {
     removeEventListener(type, listener, capture) {
       this.listeners = this.listeners.filter(item => !(item.type === type && item.listener === listener && item.capture === capture));
     },
+    hasAttribute(name) { return this.attributes.has(name); },
     setAttribute(name, value) { this.attributes.set(name, value); },
     removeAttribute(name) { this.attributes.delete(name); },
   };
@@ -41,8 +42,8 @@ test('a successful mount creates one observer and does not arm the retry interva
     setInterval: globalThis.setInterval,
     clearInterval: globalThis.clearInterval,
   };
-  const button = fakeElement();
-  const input = fakeElement();
+  let button = fakeElement();
+  let input = fakeElement();
   const parent = fakeElement();
   let intervalCallback = null;
 
@@ -66,9 +67,19 @@ test('a successful mount creates one observer and does not arm the retry interva
     assert.equal(FakeObserver.instances[0].connected, true);
     assert.equal(button.attributes.get('disabled'), '');
 
+    const originalButton = button;
+    const originalInput = input;
+    button = fakeElement();
+    button.setAttribute('disabled', '');
+    input = fakeElement();
+    FakeObserver.instances[0].callback();
+    assert.equal(originalButton.attributes.has('disabled'), false);
+    assert.equal(originalInput.listeners.length, 0);
+    assert.equal(input.listeners.some(({ type }) => type === 'keydown'), true);
+
     lock.dismountCommentLock();
     assert.equal(FakeObserver.instances[0].connected, false);
-    assert.equal(button.attributes.has('disabled'), false);
+    assert.equal(button.attributes.has('disabled'), true);
   } finally {
     globalThis.document = original.document;
     globalThis.MutationObserver = original.MutationObserver;

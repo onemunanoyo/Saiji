@@ -1,4 +1,10 @@
 {
+  "ai_threshold_invalid": {
+    "message": "Enter a threshold greater than 0 and at most 1."
+  },
+  "blacklist_legacy": {
+    "message": "legacy entry, inactive"
+  },
   "storage_update_failed": {
     "message": "Could not save the change. Try again."
   },
