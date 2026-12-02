@@ -32,11 +32,12 @@ export type Message =
     | { type: 'TOXIC_HEALTH' }
     | { type: 'SYNC_TOXIC_SETTINGS'; settings: ToxicSettings }
     | { type: 'REMOUNT_OBSERVER' }
-    | { type: 'ADD_TO_BLACKLIST'; authorId: string }
+    | { type: 'ADD_TO_BLACKLIST' | 'REMOVE_FROM_BLACKLIST'; authorId: string }
+    | { type: 'ADD_NG_WORD' | 'REMOVE_NG_WORD'; word: NgWord }
+    | { type: 'COUNT_FILTERED' }
     | { type: 'SYNC_BLACKLIST';   bannedIds: string[] }
     | { type: 'SYNC_NG_WORDS';   ngWords: NgWord[] }   // string[] → NgWord[]
     | { type: 'RESET_COUNTER' }
-    | { type: 'CLEAR_BLACKLIST' }
     | { type: 'GET_STATS' }
     | { type: 'TOGGLE_FILTER';        enabled: boolean }
     | { type: 'TOGGLE_COMMENT_LOCK'; enabled: boolean };

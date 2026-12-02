@@ -1,4 +1,7 @@
 {
+  "storage_update_failed": {
+    "message": "Could not save the change. Try again."
+  },
   "ext_name": {
     "message": "Saiji"
   },

@@ -28,7 +28,7 @@ https://chromewebstore.google.com/detail/%E5%A1%9E%E8%80%B3-saiji/onimoeehiofocn
 ```sh
 git clone https://github.com/onemunanoyo/Saiji.git
 cd Saiji
-npm ci
+npm run ci:safe
 npm run build
 ```
 
@@ -39,7 +39,7 @@ Chromeの `chrome://extensions/` でデベロッパーモードを有効にし�
 ## 使い方
 
 1. ツールバーのSaijiアイコンから設定を開き、NGワードと適用先を登録します。
-2. YouTubeまたはTwitchでコメントを表示します。全体フィルターはポップアップから切り替えられます。
+2. YouTubeまたはTwitchでコメントを表示します。YouTubeの通常動画では、コメントの操作メニューの横にある「ユーザーをミュート」から投稿者をミュートできます。全体フィルターはポップアップから切り替えられます。
 3. AIを使う場合は設定のAIフィルターを有効にし、実行方式と判定条件を保存します。AIは初期設定では無効です。
 4. 対象サイトのタブを開いた状態で「モデル準備を確認」を押すと、準備状態を確認できます。
 
@@ -55,7 +55,7 @@ Chromeの `chrome://extensions/` でデベロッパーモードを有効にし�
 | WebGPU | GPUで推論します。利用できない場合はエラーを表示します |
 | CPU（WASM） | GPUを使わずCPUで推論します |
 
-初回のモデル取得には約650MBの通信と保存領域が必要です。同梱モデル、ブラウザのキャッシュ、Hugging Faceの順に確認します。自動取得を無効にした場合も、同梱・キャッシュ済みのモデルは利用できます。取得するモデルは固定リビジョンに指定し、SHA-256で検証します。JS・MJS・WASMの実行コードは拡張機能に同梱しています。
+初回のモデル取得には約650MBの通信と保存領域が必要です。同梱モデル、ブラウザのキャッシュ、Hugging Faceの順に確認します。自動取得を無効にした場合も、同梱・キャッシュ済みのモデルは利用できます。取得するモデルは固定リビジョンに指定し、SHA-256で検証します。受信が2分間進まない場合は取得を中止し、再試行時は未完了のファイルを先頭から取得します。JS・MJS・WASMの実行コードは拡張機能に同梱しています。
 
 NGワード・追放リストで非表示にしたコメントと、非表示の親スレッドに属するコメントはAI判定を省略します。AI判定による非表示は、自動追放の違反回数に加算しません。
 
@@ -93,6 +93,8 @@ npm run build         # dist/へ開発用ビルド
 npm run dev           # 変更を監視してビルド
 npm run package:store # モデルを含まないStore用ビルドとZIPを生成
 ```
+
+GitHub Releases への公開は `v` で始まるタグを push したときに実行します。
 
 Store用の出力は `release/extension/`、提出用ZIPは `release/Saiji-1.1.0-store.zip` です。モデル・Python環境・ログ・ソースマップはZIPに含みません。Storeへの提出手順と権限の説明は [store/SUBMISSION.md](store/SUBMISSION.md) を参照してください。
 

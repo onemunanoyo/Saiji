@@ -1,6 +1,37 @@
 import type { FilterResult, FilterState, Platform } from '../shared/types';
 import { getAuthorId, getMessageText, detectWatchMode } from '../shared/selectors';
 
+import { restoreToxic } from './toxic';
+
+const hiddenByRule = new Map<HTMLElement, { value: string; priority: string }>();
+const countedViolations = new WeakMap<Element, string>();
+
+function restoreRuleElement(el: HTMLElement, display: { value: string; priority: string }): void {
+  if (el.style.getPropertyValue('display') === 'none' && el.style.getPropertyPriority('display') === 'important') {
+    el.style.setProperty('display', display.value, display.priority);
+  }
+  hiddenByRule.delete(el);
+}
+
+export function hideByRule(el: HTMLElement): void {
+  if (!hiddenByRule.has(el)) {
+    restoreToxic(el);
+    delete el.dataset.saijiToxic;
+    for (const [previous, display] of hiddenByRule) {
+      if (!previous.isConnected) restoreRuleElement(previous, display);
+    }
+    hiddenByRule.set(el, {
+      value: el.style.getPropertyValue('display'),
+      priority: el.style.getPropertyPriority('display'),
+    });
+  }
+  el.style.setProperty('display', 'none', 'important');
+}
+
+export function restoreRuleHidden(): void {
+  for (const [el, display] of hiddenByRule) restoreRuleElement(el, display);
+}
+
 const VIOLATION_THRESHOLD = 3;
 
 /** 全角英数字を半角に変換 + 小文字化 */
@@ -25,8 +56,7 @@ export function processElement(
 
   // ① BL 済みユーザーは即非表示
   if (authorId && state.bannedUsers.has(authorId)) {
-    delete (el as HTMLElement).dataset.saijiToxic;
-    (el as HTMLElement).style.setProperty('display', 'none', 'important');
+    hideByRule(el as HTMLElement);
     return { removed: true, reason: 'blacklisted', authorId };
   }
 
@@ -50,12 +80,12 @@ export function processElement(
     return { removed: false, reason: null, authorId };
   }
 
-  (el as HTMLElement).style.setProperty('display', 'none', 'important');
-
-  delete (el as HTMLElement).dataset.saijiToxic;
+  hideByRule(el as HTMLElement);
 
   // ③ 違反カウント更新
-  if (authorId) {
+  const snapshot = JSON.stringify([authorId, text]);
+  if (authorId && countedViolations.get(el) !== snapshot) {
+    countedViolations.set(el, snapshot);
     const count = (state.violationCounter.get(authorId) ?? 0) + 1;
     state.violationCounter.set(authorId, count);
     if (count >= VIOLATION_THRESHOLD) {

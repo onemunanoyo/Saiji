@@ -1,4 +1,7 @@
 {
+  "storage_update_failed": {
+    "message": "変更を保存できませんでした。もう一度お試しください。"
+  },
   "ext_name": {
     "message": "塞耳 Saiji"
   },

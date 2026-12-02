@@ -16,7 +16,39 @@ async function verify(bytes: ArrayBuffer, name: string) {
   const hash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
   if (hash !== MODEL_FILES[name]) throw Error(`Model integrity check failed: ${name}`);
 }
-export async function loadAsset(base: string, name: string, allowDownload: boolean): Promise<ArrayBuffer> {
+const DOWNLOAD_IDLE_MS = 2 * 60_000;
+
+async function downloadAsset(url: string, name: string, onProgress: () => void): Promise<ArrayBuffer> {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout>;
+  const resetTimeout = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => controller.abort(Error(`HF model download stalled: ${name}`)), DOWNLOAD_IDLE_MS);
+  };
+  resetTimeout();
+  try {
+    const response = await fetch(url, { credentials: 'omit', signal: controller.signal });
+    if (!response.ok) throw Error(`HF model download failed (${response.status}): ${name}`);
+    if (!response.body) throw Error(`HF model download has no body: ${name}`);
+    resetTimeout();
+    const stream = response.body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
+      transform(chunk, output) {
+        if (chunk.byteLength) {
+          resetTimeout();
+          onProgress();
+        }
+        output.enqueue(chunk);
+      },
+    }));
+    return await new Response(stream).arrayBuffer();
+  } finally {
+    clearTimeout(timer!);
+  }
+}
+
+export async function loadAsset(
+    base: string, name: string, allowDownload: boolean, onProgress: () => void = () => {},
+): Promise<ArrayBuffer> {
   // Bundled files remain usable offline, including when downloading is disabled.
   let local: Response | undefined;
   try { local = await fetch(base + 'model/' + name); } catch { /* No bundled model. */ }
@@ -34,9 +66,7 @@ export async function loadAsset(base: string, name: string, allowDownload: boole
     catch { await cache.delete(url); }
   }
   if (!allowDownload) throw Error('モデルがありません。設定でHugging Faceからの取得を有効にしてください。');
-  const response = await fetch(url, { credentials: 'omit', signal: AbortSignal.timeout(10 * 60_000) });
-  if (!response.ok) throw Error(`HF model download failed (${response.status}): ${name}`);
-  const bytes = await response.arrayBuffer();
+  const bytes = await downloadAsset(url, name, onProgress);
   await verify(bytes, name);
   await cache.put(url, new Response(bytes, { headers: { 'Content-Type': 'application/octet-stream' } }));
   return bytes;

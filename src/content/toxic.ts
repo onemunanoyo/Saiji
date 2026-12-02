@@ -7,17 +7,20 @@ let generation = 0;
 let seen = new WeakMap<Element, string>();
 const hidden = new Map<HTMLElement, { value: string; priority: string }>();
 
+export function restoreToxic(el: HTMLElement): void {
+  const display = hidden.get(el);
+  if (!display) return;
+  if (el.dataset.saijiToxic) {
+    el.style.setProperty('display', display.value, display.priority);
+    delete el.dataset.saijiToxic;
+  }
+  hidden.delete(el);
+}
+
 export function invalidateToxic(): void {
   generation++;
   seen = new WeakMap();
-  // AI が隠したコメントは設定変更・停止時に元に戻す。
-  for (const [el, display] of hidden) {
-    if (el.dataset.saijiToxic) {
-      el.style.setProperty('display', display.value, display.priority);
-      delete el.dataset.saijiToxic;
-    }
-  }
-  hidden.clear();
+  for (const el of hidden.keys()) restoreToxic(el);
 }
 
 // Include hidden parent threads: their child comments can still have display="".
@@ -39,9 +42,7 @@ export function checkToxic(el: Element, platform: Platform, state: FilterState, 
   const node = target as HTMLElement;
   const previous = hidden.get(node);
   if (previous && node.dataset.saijiToxic && seen.get(target) !== snapshot) {
-    node.style.setProperty('display', previous.value, previous.priority);
-    delete node.dataset.saijiToxic;
-    hidden.delete(node);
+    restoreToxic(node);
   }
   if (isHidden(node)) return;
   if (!text || text.length > 2000 || seen.get(target) === snapshot) return;

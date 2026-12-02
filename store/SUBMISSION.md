@@ -1,6 +1,6 @@
 # Store submission handoff
 
-Run `npm ci`, `npm run typecheck`, `npm test`, `npm run package:store`. Upload `release/Saiji-1.1.0-store.zip` (manifest is at ZIP root). `release/extension` is its unpacked equivalent. It contains no model weights, Python, environments, logs, datasets or source maps. The regular dist build can still include local model files.
+Run `npm run ci:safe`, `npm run typecheck`, `npm test`, `npm run package:store`. Upload `release/Saiji-1.1.0-store.zip` (manifest is at ZIP root). `release/extension` is its unpacked equivalent. It contains no model weights, Python, environments, logs, datasets or source maps. The regular dist build can still include local model files.
 
 Use listing-ja/en/ko.txt for translated listings. Category: Productivity (suggested). Single purpose: filter comments on YouTube and Twitch using local rules and an optional experimental Japanese classifier.
 
@@ -32,4 +32,4 @@ Licenses: Saiji source MIT; downloaded model Apache-2.0; bundled dependencies ha
 
 Public policy location: https://github.com/onemunanoyo/saiji-privacy-policy/blob/main/PRIVACY_POLICY.md . Keep its published text consistent with PRIVACY.md and the submitted extension version. Confirm that policy and support links remain publicly accessible before submission.
 
-Validation: 22 tests and typecheck passed. The production model-free package loaded in isolated headless Edge (WebGPU test flag), downloaded the model from HF, classified a Japanese comment, and released its offscreen host after the last target tab closed. Native English UI and Japanese/Korean message fixtures rendered their notices. Screenshots are in release/screenshot-*-1280x800.png. Browser review evidence is logs/store-browser-receipt.json (not shipped). Ordinary Chrome and M5 acceptance should be checked before submitting. The maintainer will manually handle public policy hosting and dashboard contact fields.
+Before submission, run `npm run package:store`, `npm test`, and `npm run typecheck` against the release candidate. Previous browser validation: The production model-free package loaded in isolated headless Edge (WebGPU test flag), downloaded the model from HF, classified a Japanese comment, and released its offscreen host after the last target tab closed. Native English UI and Japanese/Korean message fixtures rendered their notices. Screenshots are in release/screenshot-*-1280x800.png. Browser review evidence is logs/store-browser-receipt.json (not shipped). Ordinary Chrome and M5 acceptance should be checked before submitting. The maintainer will manually handle public policy hosting and dashboard contact fields.
