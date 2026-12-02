@@ -7,19 +7,17 @@ const LOCK_SELECTORS = {
   youtube: {
     sendButton: '#send-button button',
     input:      '#input[contenteditable]',
-    // ボタンが再生成される可能性があるため、その親を監視する
-    watchParent: 'yt-live-chat-message-input-renderer',
   },
   twitch: {
     sendButton: '[data-a-target="chat-send-button"]',
     input:      '[data-a-target="chat-input"]',
-    watchParent: '.chat-input__buttons-container',
   },
 } as const;
 
 let rerenderObserver: MutationObserver | null = null;
-let retryTimer: ReturnType<typeof setInterval> | null = null;
-let lockedPlatform: Platform | null = null;
+let lockedButton: HTMLButtonElement | null = null;
+let lockedInput: HTMLElement | null = null;
+let ownsDisabled = false;
 
 // click / Enter キーをキャプチャフェーズでキャンセル
 function blockClick(e: Event): void {
@@ -35,102 +33,73 @@ function blockEnter(e: Event): void {
   e.stopImmediatePropagation();
 }
 
-function applyToElements(doc: Document, platform: Platform): boolean {
-  const sel = LOCK_SELECTORS[platform];
-  const btn   = doc.querySelector<HTMLButtonElement>(sel.sendButton);
-  const input = doc.querySelector<HTMLElement>(sel.input);
-
-  if (!btn && !input) return false;
-
-  if (btn) {
-    btn.addEventListener('click', blockClick, true);
-    btn.setAttribute('disabled', '');
-  }
-  if (input) {
-    input.addEventListener('keydown', blockEnter, true);
-  }
-  return true;
+function removeButtonLock(): void {
+  if (!lockedButton) return;
+  lockedButton.removeEventListener('click', blockClick, true);
+  if (ownsDisabled) lockedButton.removeAttribute('disabled');
+  lockedButton = null;
+  ownsDisabled = false;
 }
 
-function removeFromElements(doc: Document, platform: Platform): void {
+function applyToElements(doc: Document | null, platform: Platform): void {
   const sel = LOCK_SELECTORS[platform];
-  const btn   = doc.querySelector<HTMLButtonElement>(sel.sendButton);
-  const input = doc.querySelector<HTMLElement>(sel.input);
+  const button = doc?.querySelector<HTMLButtonElement>(sel.sendButton) ?? null;
+  const input = doc?.querySelector<HTMLElement>(sel.input) ?? null;
 
-  if (btn) {
-    btn.removeEventListener('click', blockClick, true);
-    btn.removeAttribute('disabled');
+  if (button !== lockedButton) {
+    removeButtonLock();
+    lockedButton = button;
+    if (button) {
+      button.addEventListener('click', blockClick, true);
+      ownsDisabled = !button.hasAttribute('disabled');
+      if (ownsDisabled) button.setAttribute('disabled', '');
+    }
   }
-  if (input) {
-    input.removeEventListener('keydown', blockEnter, true);
+  if (input !== lockedInput) {
+    lockedInput?.removeEventListener('keydown', blockEnter, true);
+    lockedInput = input;
+    input?.addEventListener('keydown', blockEnter, true);
   }
 }
 
-function startRerenderWatch(doc: Document, platform: Platform): void {
-  const sel = LOCK_SELECTORS[platform];
-  const parent = doc.querySelector(sel.watchParent);
-  if (!parent) return;
-
-  rerenderObserver?.disconnect();
-  rerenderObserver = new MutationObserver(() => {
-    // 再レンダリングでボタンが再生成されたら再適用
-    applyToElements(doc, platform);
-  });
-  rerenderObserver.observe(parent, { childList: true, subtree: true });
-}
+let removeFrameListener: (() => void) | undefined;
 
 export function mountCommentLock(platform: Platform): void {
-  // 二重マウント防止
-  if (lockedPlatform) dismountCommentLock();
+  dismountCommentLock();
 
-  lockedPlatform = platform;
-
-  let attempts = 0;
-  const MAX_ATTEMPTS = 20; // 最大10秒待機
-
-  function tryMount(): boolean {
-    const doc = getChatDocument(platform);
-    if (!doc) {
-      // iframe がまだ読み込まれていない場合はリトライ
-      if (++attempts < MAX_ATTEMPTS) return false;
-      clearRetry();
-      return false;
+  let chatDocument: Document | null = null;
+  let frame: HTMLIFrameElement | null = null;
+  function refresh(): void {
+    if (platform === 'youtube') {
+      const currentFrame = document.querySelector<HTMLIFrameElement>('iframe#chatframe');
+      if (currentFrame !== frame) {
+        removeFrameListener?.();
+        frame = currentFrame;
+        frame?.addEventListener('load', refresh);
+        removeFrameListener = currentFrame ? () => currentFrame.removeEventListener('load', refresh) : undefined;
+      }
     }
-
-    const ok = applyToElements(doc, platform);
-    if (!ok) {
-      if (++attempts < MAX_ATTEMPTS) return false;
-      clearRetry();
-      return false;
+    const next = getChatDocument(platform);
+    if (next !== chatDocument) {
+      chatDocument = next;
+      rerenderObserver?.disconnect();
+      rerenderObserver?.observe(document, { childList: true, subtree: true });
+      if (next && next !== document) rerenderObserver?.observe(next, { childList: true, subtree: true });
     }
-
-    clearRetry();
-    startRerenderWatch(doc, platform);
-    return true;
+    applyToElements(next, platform);
   }
 
-  const mounted = tryMount();
-  if (!mounted && attempts < MAX_ATTEMPTS && lockedPlatform) {
-    retryTimer = setInterval(tryMount, 500);
-  }
+  rerenderObserver = new MutationObserver(refresh);
+  rerenderObserver.observe(document, { childList: true, subtree: true });
+  refresh();
 }
 
 export function dismountCommentLock(): void {
-  clearRetry();
-
   rerenderObserver?.disconnect();
   rerenderObserver = null;
-
-  if (lockedPlatform) {
-    const doc = getChatDocument(lockedPlatform);
-    if (doc) removeFromElements(doc, lockedPlatform);
-    lockedPlatform = null;
-  }
-}
-
-function clearRetry(): void {
-  if (retryTimer !== null) {
-    clearInterval(retryTimer);
-    retryTimer = null;
-  }
+  removeFrameListener?.();
+  removeFrameListener = undefined;
+  removeButtonLock();
+  lockedInput?.removeEventListener('keydown', blockEnter, true);
+  lockedInput = null;
 }

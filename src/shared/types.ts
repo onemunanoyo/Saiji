@@ -1,5 +1,5 @@
 // ── NgWord ───────────────────────────────────────────────
-import type { ToxicSettings } from './toxic';
+import type { ToxicSettings, ToxicSettingsPatch } from './toxic';
 export type NgWordPlatform = 'both' | 'youtube_live' | 'youtube_normal' | 'twitch';
 
 export interface NgWord {
@@ -30,6 +30,7 @@ export type StorageKey = keyof StorageSchema;
 export type Message =
     | { type: 'JUDGE_TOXIC'; text: string }
     | { type: 'TOXIC_HEALTH' }
+    | { type: 'UPDATE_TOXIC_SETTINGS'; patch: ToxicSettingsPatch }
     | { type: 'SYNC_TOXIC_SETTINGS'; settings: ToxicSettings }
     | { type: 'REMOUNT_OBSERVER' }
     | { type: 'ADD_TO_BLACKLIST' | 'REMOVE_FROM_BLACKLIST'; authorId: string }

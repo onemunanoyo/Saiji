@@ -1,4 +1,10 @@
 {
+  "ai_threshold_invalid": {
+    "message": "しきい値には0より大きく1以下の数値を入力してください。"
+  },
+  "blacklist_legacy": {
+    "message": "旧形式・無効"
+  },
   "storage_update_failed": {
     "message": "変更を保存できませんでした。もう一度お試しください。"
   },

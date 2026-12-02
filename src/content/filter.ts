@@ -1,5 +1,5 @@
 import type { FilterResult, FilterState, Platform } from '../shared/types';
-import { getAuthorId, getMessageText, detectWatchMode } from '../shared/selectors';
+import { getAuthorId, getMessageText, detectWatchMode, authorBanKey } from '../shared/selectors';
 
 import { restoreToxic } from './toxic';
 
@@ -28,7 +28,12 @@ export function hideByRule(el: HTMLElement): void {
   el.style.setProperty('display', 'none', 'important');
 }
 
-export function restoreRuleHidden(): void {
+export function restoreRuleHidden(element?: HTMLElement): void {
+  if (element) {
+    const display = hiddenByRule.get(element);
+    if (display) restoreRuleElement(element, display);
+    return;
+  }
   for (const [el, display] of hiddenByRule) restoreRuleElement(el, display);
 }
 
@@ -55,7 +60,8 @@ export function processElement(
   const text     = getMessageText(el, platform);
 
   // ① BL 済みユーザーは即非表示
-  if (authorId && state.bannedUsers.has(authorId)) {
+  const banKey = authorId ? authorBanKey(platform, authorId) : null;
+  if (banKey && state.bannedUsers.has(banKey)) {
     hideByRule(el as HTMLElement);
     return { removed: true, reason: 'blacklisted', authorId };
   }
@@ -89,9 +95,9 @@ export function processElement(
     const count = (state.violationCounter.get(authorId) ?? 0) + 1;
     state.violationCounter.set(authorId, count);
     if (count >= VIOLATION_THRESHOLD) {
-      state.bannedUsers.add(authorId);
+      state.bannedUsers.add(authorBanKey(platform, authorId));
       state.violationCounter.delete(authorId);
-      onBan(authorId);
+      onBan(authorBanKey(platform, authorId));
     }
   }
 
