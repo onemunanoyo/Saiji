@@ -1,19 +1,16 @@
-import { chromium } from 'playwright';
+import { withBrowser } from './browser-session.mjs';
 import { writeFile } from 'node:fs/promises';
-const browser = await chromium.connectOverCDP('http://127.0.0.1:9227');
-const context = browser.contexts()[0];
-  await context.route('https://www.youtube.com/**', route => route.fulfill({ contentType: 'text/html', body: '<html><body>Saiji isolated test</body></html>' }));
-  const targetPage = await context.newPage();
+await withBrowser(async (context, newPage) => {
+  const targetPage = await newPage('Isolated classifier test');
   await targetPage.goto('https://www.youtube.com/watch?v=saiji-isolated-test');
 
-try {
   const worker = context.serviceWorkers().find(worker => worker.url().endsWith('/background/index.js'));
   const existingPage = context.pages().find(page => page.url().endsWith('/options.html'));
   const id = (worker?.url() ?? existingPage?.url())?.split('/')[2];
   if (!id) throw Error('Open the loaded extension options page first.');
   if (worker) await worker.evaluate(() => chrome.runtime.reload()).catch(() => {});
   else if (existingPage) await existingPage.evaluate(() => chrome.runtime.reload()).catch(() => {});
-  const page = await context.newPage();
+  const page = await newPage();
   await new Promise(resolve => setTimeout(resolve, 1000));
   page.on('console', message => console.log('browser:', message.type(), message.text()));
   page.on('pageerror', error => console.log('browser-error:', String(error)));
@@ -36,4 +33,4 @@ try {
   }
   await writeFile('logs/browser-smoke.json', JSON.stringify(results, null, 2));
   if (results.some(result => !result.health?.ok || result.judged.length !== 3 || result.judged.some(x => !x.result.ok))) throw Error('Browser inference failed');
-} finally { await browser.close(); }
+});

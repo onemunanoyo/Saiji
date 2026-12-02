@@ -22,3 +22,35 @@ test('model URL pins revision and rejects arbitrary files',()=>{
  assert.ok(assets.modelUrl('model.onnx').includes(assets.MODEL_REVISION+'/browser/model.onnx'));
  assert.throws(()=>assets.modelUrl('../token'),/Unknown/);
 });
+
+test('download stays alive while chunks arrive and aborts after inactivity', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const flush = () => new Promise(resolve => setImmediate(resolve));
+  let controller;
+  let signal;
+  let progress = 0;
+  globalThis.fetch = async (url, options) => {
+    if (url.startsWith('chrome-extension://')) return new Response('', { status: 404 });
+    signal = options.signal;
+    const body = new ReadableStream({ start(stream) { controller = stream; } });
+    signal.addEventListener('abort', () => controller.error(signal.reason), { once: true });
+    return new Response(body);
+  };
+  try {
+    const download = assets.loadAsset('chrome-extension://test/', 'model.onnx', true, () => { progress++; });
+    const stalled = assert.rejects(download, /download stalled/);
+    await flush();
+    for (let index = 0; index < 11; index++) {
+      t.mock.timers.tick(60_000);
+      controller.enqueue(new Uint8Array([index]));
+      await flush();
+      assert.equal(signal.aborted, false);
+    }
+    assert.equal(progress, 11);
+    t.mock.timers.tick(120_000);
+    await stalled;
+    assert.equal(cache.size, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

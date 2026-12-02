@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import type { NgWord, NgWordPlatform } from '../shared/types';
-import { getStorage, addNgWord, removeNgWord, removeBannedId } from '../shared/storage';
+import type { Message, NgWord, NgWordPlatform } from '../shared/types';
+import { getStorage } from '../shared/storage';
 import { t } from '../shared/i18n';
 import { isImeComposing } from '../shared/keyboard';
 import ToxicOptions from './ToxicOptions';
@@ -50,6 +50,13 @@ export default function Options() {
     setBannedIds(bl);
   }
 
+  async function updateList(message: Message): Promise<boolean> {
+    const response = await chrome.runtime.sendMessage(message).catch(() => undefined);
+    if (response?.ok) return true;
+    setError(t('storage_update_failed'));
+    return false;
+  }
+
   function cyclePlatform() {
     const idx = PLATFORM_CYCLE.indexOf(platform);
     setPlatform(PLATFORM_CYCLE[(idx + 1) % PLATFORM_CYCLE.length]);
@@ -61,7 +68,7 @@ export default function Options() {
     if (ngWords.some(w => normalize(w.word) === normalize(word) && w.platform === platform)) {
       setError(t('error_duplicate_word')); return;
     }
-    await addNgWord({ word, platform });
+    if (!await updateList({ type: 'ADD_NG_WORD', word: { word, platform } })) return;
     setInput('');
     setError('');
     await loadAll();
@@ -69,12 +76,12 @@ export default function Options() {
   }
 
   async function handleRemoveNg(word: string, plt: NgWordPlatform) {
-    await removeNgWord(word, plt);
+    if (!await updateList({ type: 'REMOVE_NG_WORD', word: { word, platform: plt } })) return;
     await loadAll();
   }
 
   async function handleRemoveBan(id: string) {
-    await removeBannedId(id);
+    if (!await updateList({ type: 'REMOVE_FROM_BLACKLIST', authorId: id })) return;
     await loadAll();
   }
 
@@ -95,6 +102,8 @@ export default function Options() {
                 </button>
             ))}
           </div>
+
+          {error && tab !== 'ai' && <p role="alert" style={s.error}>{error}</p>}
 
           {tab === 'ai' && <div style={s.body}><ToxicOptions /></div>}
           {tab === 'ngwords' && (
@@ -128,8 +137,6 @@ export default function Options() {
                   {platform === 'twitch'         && t('platform_hint_twitch')}
                   {platform === 'youtube_normal' && t('platform_hint_youtube_normal')}
                 </p>
-
-                {error && <p style={s.error}>{error}</p>}
 
                 {ngWords.length === 0
                     ? <p style={s.empty}>{t('ng_empty')}</p>

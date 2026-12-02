@@ -57,6 +57,10 @@ async function copyPublic() {
     await assertNoSymlinksRecursive(input, input);
   }
   await assertNotSymlink('LICENSE', 'LICENSE');
+  if (!store) {
+    await assertNoSymlinkComponents('models/browser', 'browser model');
+    await assertNoSymlinksRecursive('models/browser', 'browser model');
+  }
 
   await cp('public', output, { recursive: true });
   await cp('LICENSE', output + '/LICENSE.txt');
@@ -83,7 +87,6 @@ async function copyPublic() {
   if (store) { console.log('[saiji] Store build: model is downloaded from HF on demand.'); return; }
   try { await access('models/browser/model.onnx'); }
   catch { console.warn('[saiji] Browser model is absent. AI inference can download the verified model from Hugging Face when enabled.'); return; }
-  await assertNoSymlinksRecursive('models/browser', 'models/browser');
   await cp('models/browser', output + '/model', { recursive: true });
   console.log('[saiji] public/ → dist/ コピー完了');
 }

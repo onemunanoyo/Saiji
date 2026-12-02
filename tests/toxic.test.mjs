@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { build } from 'esbuild';
 
@@ -44,6 +44,8 @@ function element(text = 'hello') {
 const state = () => ({ filterEnabled: true, toxicSettings: { enabled: true, thresholds: { threat: 0.6 } },
   bannedUsers: new Set(), violationCounter: new Map(), ngWords: [] });
 const tick = () => new Promise(resolve => setImmediate(resolve));
+
+after(() => background.pruneExpiredCache(Number.MAX_SAFE_INTEGER));
 
 test('AI hides once, restores on disable, and adds no violation or ban', async () => {
   content.invalidateToxic();
@@ -152,6 +154,15 @@ test('background bounds pending inference requests to 32', async () => {
 test('target matching accepts YouTube/Twitch but rejects lookalike hosts', () => {
   assert.equal(background.isToxicTarget('https://www.youtube.com/watch?v=x'), true);
   assert.equal(background.isToxicTarget('https://m.twitch.tv/channel'), true);
+  assert.equal(background.isToxicTarget('https://www.youtube.com/live/example'), true);
+  assert.equal(background.isToxicTarget('https://www.twitch.tv/videos/1234'), true);
+  for (const url of [
+    'https://www.youtube.com/',
+    'https://www.youtube.com/feed/subscriptions',
+    'https://music.youtube.com/watch?v=x',
+    'https://studio.youtube.com/',
+    'https://www.twitch.tv/directory',
+  ]) assert.equal(background.isToxicTarget(url), false, url);
   assert.equal(background.isToxicTarget('https://youtube.com.evil.example/'), false);
   assert.equal(background.isToxicTarget('https://example.com/?youtube.com'), false);
 });
@@ -222,20 +233,32 @@ test('a parent hidden while inference is pending prevents an AI hide or count', 
   assert.equal(counted,0);assert.equal(child.dataset.saijiToxic,undefined);
 });
 
-test('expired cache entries are pruned', async () => {
-  const realNow = Date.now;
-  let now = 1_000_000;
-  Date.now = () => now;
-  try {
-    background.pruneExpiredCache(Number.MAX_SAFE_INTEGER);
-    mockBackground(true, async () => ({ ok: true, scores: zero() }));
-    await background.judgeToxic('prune test');
-    assert.equal(background.toxicCacheSize(), 1);
+test('cache entries expire even when no subsequent comments are judged', async t => {
+  background.pruneExpiredCache(Number.MAX_SAFE_INTEGER);
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1_000_000 });
+  mockBackground(true, async () => ({ ok: true, scores: zero() }));
+  await background.judgeToxic('prune test');
+  t.mock.timers.tick(59_999);
+  assert.equal(background.toxicCacheSize(), 1);
+  t.mock.timers.tick(1);
+  assert.equal(background.toxicCacheSize(), 0);
+});
 
-    now += 60_001;
-    background.pruneExpiredCache();
-    assert.equal(background.toxicCacheSize(), 0);
-  } finally {
-    Date.now = realNow;
+test('restoring rule-hidden comments returns their original display and does not recount violations', () => {
+  globalThis.document = { querySelector: () => null };
+  globalThis.location = { hostname: 'youtube.com' };
+  const node = element('blocked');
+  const query = node.querySelector.bind(node);
+  node.querySelector = selector => selector === '#author-name' ? { textContent: 'user' } : query(selector);
+  node.style.setProperty('display', 'inline-block', 'important');
+  const filterState = state();
+  filterState.ngWords = [{word: 'blocked', platform: 'both'}];
+  for (let i = 0; i < 3; i++) {
+    assert.equal(ruleFilter.processElement(node, 'youtube', filterState, () => assert.fail('duplicate violation')).removed, true);
+    assert.equal(node.style.getPropertyValue('display'), 'none');
+    ruleFilter.restoreRuleHidden();
+    assert.equal(node.style.getPropertyValue('display'), 'inline-block');
+    assert.equal(node.style.getPropertyPriority('display'), 'important');
   }
+  assert.equal(filterState.violationCounter.get('user'), 1);
 });

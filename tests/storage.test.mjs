@@ -50,3 +50,47 @@ test('cleans NG words through getStorageAll as well', async () => {
   assert.equal(all.filterEnabled, true);
   assert.ok(all.toxicSettings);
 });
+
+test('background serializes concurrent list mutations and filtered counts', async () => {
+  const store = { ngWords: ['legacy'] };
+  const yieldTurn = () => new Promise(resolve => setImmediate(resolve));
+  const event = () => ({ addListener() {} });
+  let receive;
+  globalThis.chrome = {
+    runtime: {
+      onInstalled: event(), onStartup: event(),
+      onMessage: { addListener(listener) { receive = listener; } },
+    },
+    alarms: { onAlarm: event() },
+    tabs: { onCreated: event(), onRemoved: event(), onUpdated: event(), query: async () => [] },
+    offscreen: { hasDocument: async () => false },
+    webNavigation: { onHistoryStateUpdated: event() },
+    storage: {
+      onChanged: event(),
+      local: {
+        async get(key) {
+          const snapshot = structuredClone({ [key]: store[key] });
+          await yieldTurn();
+          return snapshot;
+        },
+        async set(changes) {
+          await yieldTurn();
+          Object.assign(store, structuredClone(changes));
+        },
+      },
+    },
+  };
+  await load('src/background/index.ts');
+  const send = message => new Promise(resolve => receive(message, {}, resolve));
+  const words = ['alpha', 'beta'].map(word => ({ word, platform: 'both' }));
+  const updates = await Promise.all([
+    ...words.map(word => send({ type: 'ADD_NG_WORD', word })),
+    ...['one', 'two'].map(authorId => send({ type: 'ADD_TO_BLACKLIST', authorId })),
+    send({ type: 'COUNT_FILTERED' }),
+    send({ type: 'COUNT_FILTERED' }),
+  ]);
+  assert.deepEqual(updates.slice(0, 4), Array(4).fill({ ok: true }));
+  assert.deepEqual(store.ngWords, [{ word: 'legacy', platform: 'both' }, ...words]);
+  assert.deepEqual(store.bannedIds, ['one', 'two']);
+  assert.deepEqual(await send({ type: 'GET_STATS' }), { filtered: 2, banned: 2 });
+});

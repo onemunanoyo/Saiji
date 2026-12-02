@@ -1,4 +1,4 @@
-import type { Message, NgWord, StatsResponse } from '../shared/types';
+import type { Message, StatsResponse } from '../shared/types';
 import { judgeToxic, toxicHealth, reconcileToxicLifecycle } from './toxic';
 import { cleanToxicSettings } from '../shared/toxic';
 import {
@@ -7,12 +7,22 @@ import {
 } from '../shared/types';
 import {
   addBannedId,
+  removeBannedId,
+  addNgWord,
+  removeNgWord,
   clearBlacklist,
   getStorage,
   getStorageAll,
   setStorage,
   DEFAULT_STORAGE,
 } from '../shared/storage';
+
+let storageWrites = Promise.resolve();
+function updateStorage(write: () => Promise<void>): Promise<void> {
+  const pending = storageWrites.then(write);
+  storageWrites = pending.catch(() => {});
+  return pending;
+}
 
 // ── alarm を確実に登録するユーティリティ ─────────────────
 async function ensureAlarms(): Promise<void> {
@@ -29,10 +39,10 @@ async function ensureAlarms(): Promise<void> {
 
 // ── インストール時初期化 ──────────────────────────────────
 chrome.runtime.onInstalled.addListener(async () => {
-  const existing = await getStorageAll();
-  // 既存キーは上書きしない
-  const merged = { ...DEFAULT_STORAGE, ...existing };
-  await chrome.storage.local.set(merged);
+  await updateStorage(async () => {
+    const existing = await getStorageAll();
+    await chrome.storage.local.set({ ...DEFAULT_STORAGE, ...existing });
+  });
 
   await ensureAlarms();
   console.info('[Saiji BG] インストール完了・alarm 登録済み');
@@ -51,23 +61,20 @@ chrome.alarms.onAlarm.addListener(async alarm => {
   }
 
   if (alarm.name === ALARM_CLEAR_BLACKLIST) {
-    await clearBlacklist();
-    broadcastToAllTabs({ type: 'CLEAR_BLACKLIST' });
+    await updateStorage(clearBlacklist);
     console.info('[Saiji BG] ブラックリスト週次リセット完了');
   }
 });
 
-// ── SPA 遷移検知 ──────────────────────────────────────────
+// Re-evaluate model lifetime and remount selectors when a supported SPA changes route.
+const reconcile = () => { void reconcileToxicLifecycle().catch(error => console.warn('[Saiji] classifier lifecycle', error)); };
 chrome.webNavigation.onHistoryStateUpdated.addListener(details => {
-  const url = details.url;
-  if (url.includes('youtube.com/watch') || /twitch\.tv\/[^/]+$/.test(url)) {
-    chrome.tabs.sendMessage(details.tabId, { type: 'REMOUNT_OBSERVER' } satisfies Message)
-        .catch(() => { /* CS 未注入タブは無視 */ });
-  }
+  if (details.frameId !== 0 || !/^https?:\/\/(?:[^/]+\.)?(?:youtube\.com|twitch\.tv)\//i.test(details.url)) return;
+  reconcile();
+  chrome.tabs.sendMessage(details.tabId, { type: 'REMOUNT_OBSERVER' } satisfies Message)
+      .catch(() => { /* CS 未注入タブは無視 */ });
 });
 
-// Tab/settings events release memory; opening a target does not eagerly load the model.
-const reconcile = () => { void reconcileToxicLifecycle().catch(error => console.warn('[Saiji] classifier lifecycle', error)); };
 chrome.tabs.onRemoved.addListener(reconcile);
 chrome.tabs.onUpdated.addListener((_id, changes) => {
   if (changes.url !== undefined || changes.discarded !== undefined) reconcile();
@@ -97,13 +104,26 @@ async function handleMessage(
       sendResponse(await toxicHealth());
       break;
 
-    case 'ADD_TO_BLACKLIST': {
-      await addBannedId(msg.authorId);
-      const bannedIds = await getStorage('bannedIds');
-      broadcastToAllTabs({ type: 'SYNC_BLACKLIST', bannedIds });
+    case 'ADD_TO_BLACKLIST':
+    case 'REMOVE_FROM_BLACKLIST':
+      await updateStorage(() => msg.type === 'ADD_TO_BLACKLIST'
+        ? addBannedId(msg.authorId) : removeBannedId(msg.authorId));
+      sendResponse({ ok: true });
+      break;
+
+    case 'ADD_NG_WORD':
+    case 'REMOVE_NG_WORD':
+      await updateStorage(() => msg.type === 'ADD_NG_WORD'
+        ? addNgWord(msg.word) : removeNgWord(msg.word.word, msg.word.platform));
+      sendResponse({ ok: true });
+      break;
+
+    case 'COUNT_FILTERED':
+      await updateStorage(async () => {
+        await setStorage('sessionFiltered', await getStorage('sessionFiltered') + 1);
+      });
       sendResponse();
       break;
-    }
 
     case 'GET_STATS': {
       const [filtered, bannedIds] = await Promise.all([
@@ -145,11 +165,11 @@ chrome.storage.onChanged.addListener((changes, area) => {
   if (changes['toxicSettings']) {
     broadcastToAllTabs({ type: 'SYNC_TOXIC_SETTINGS', settings: cleanToxicSettings(changes['toxicSettings'].newValue) });
   }
-  if (changes['ngWords']) {
-    broadcastToAllTabs({
-      type: 'SYNC_NG_WORDS',
-      ngWords: changes['ngWords'].newValue as NgWord[],
-    });
+  if (changes['ngWords'] || changes['bannedIds']) {
+    void updateStorage(async () => {
+      if (changes['ngWords']) await broadcastToAllTabs({ type: 'SYNC_NG_WORDS', ngWords: await getStorage('ngWords') });
+      if (changes['bannedIds']) await broadcastToAllTabs({ type: 'SYNC_BLACKLIST', bannedIds: await getStorage('bannedIds') });
+    }).catch(error => console.warn('[Saiji] storage sync', error));
   }
 });
 

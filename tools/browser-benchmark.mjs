@@ -1,20 +1,18 @@
-import { chromium } from 'playwright';
+import { withBrowser } from './browser-session.mjs';
 import { readFile, writeFile } from 'node:fs/promises';
 const source = process.argv[2];
 if (!source) throw Error('Pass the benchmark JSONL path as the first argument.');
 const rows = (await readFile(source, 'utf8')).trim().split('\n').map(JSON.parse);
-const browser = await chromium.connectOverCDP('http://127.0.0.1:9227');
-try {
-  const context = browser.contexts()[0];
-  await context.route('https://www.youtube.com/**', route => route.fulfill({ contentType: 'text/html', body: '<html><body>Saiji isolated test</body></html>' }));
-  const targetPage = await context.newPage();
+await withBrowser(async (context, newPage) => {
+
+  const targetPage = await newPage('Isolated benchmark');
   await targetPage.goto('https://www.youtube.com/watch?v=saiji-isolated-test');
 
   const worker = context.serviceWorkers().find(w => w.url().endsWith('/background/index.js'));
   const extensionPage = context.pages().find(p => p.url().endsWith('/options.html'));
   const id = (worker?.url() ?? extensionPage?.url())?.split('/')[2];
   if (!id) throw Error('Open the loaded extension options page first.');
-  const page = await context.newPage();
+  const page = await newPage();
   await page.goto(`chrome-extension://${id}/options.html`);
   const results = await page.evaluate(async rows => {
     const settings = (await chrome.storage.local.get('toxicSettings')).toxicSettings;
@@ -43,4 +41,4 @@ try {
   await writeFile('logs/browser-benchmark-receipt.json',JSON.stringify(receipt,null,2));
   console.log(receipt);
   await page.close();
-} finally { await browser.close(); }
+});

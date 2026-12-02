@@ -66,8 +66,7 @@ export async function removeBannedId(authorId: string): Promise<void> {
 }
 
 export async function clearBlacklist(): Promise<void> {
-  await setStorage('bannedIds', []);
-  await setStorage('blUpdatedAt', Date.now());
+  await chrome.storage.local.set({ bannedIds: [], blUpdatedAt: Date.now() });
 }
 
 function normalizeWord(str: string): string {

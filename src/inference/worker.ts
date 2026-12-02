@@ -10,15 +10,15 @@ let backend = '';
 let fallbackReason = '';
 let chain: Promise<void> = Promise.resolve();
 
-async function initialize(base: string, preference: string, allowDownload: boolean) {
+async function initialize(base: string, preference: string, allowDownload: boolean, onProgress: () => void) {
   if (session) return;
   ort.env.wasm.wasmPaths = base + 'runtime/';
   ort.env.wasm.numThreads = 1;
   ort.env.wasm.proxy = false;
-  const [definitionBytes, configBytes] = await Promise.all(['tokenizer.json', 'tokenizer_config.json'].map(name => loadAsset(base, name, allowDownload)));
+  const [definitionBytes, configBytes] = await Promise.all(['tokenizer.json', 'tokenizer_config.json'].map(name => loadAsset(base, name, allowDownload, onProgress)));
   const definition = JSON.parse(new TextDecoder().decode(definitionBytes));
   const config = JSON.parse(new TextDecoder().decode(configBytes));
-  const model = new Uint8Array(await loadAsset(base, 'model.onnx', allowDownload));
+  const model = new Uint8Array(await loadAsset(base, 'model.onnx', allowDownload, onProgress));
   tokenizer = new Tokenizer(definition, config);
   if (preference !== 'wasm') {
     try {
@@ -39,7 +39,13 @@ self.onmessage = (event: MessageEvent) => {
   const request = event.data;
   chain = chain.then(async () => {
     try {
-      await initialize(request.base, request.preference, request.downloadMissingModel !== false);
+      let lastProgress = -Infinity;
+      await initialize(request.base, request.preference, request.downloadMissingModel !== false, () => {
+        const now = performance.now();
+        if (now - lastProgress < 1_000) return;
+        lastProgress = now;
+        self.postMessage({ id: request.id, progress: true });
+      });
       if (request.action === 'health') {
         self.postMessage({ id: request.id, result: { ok: true, backend, fallbackReason } });
         return;

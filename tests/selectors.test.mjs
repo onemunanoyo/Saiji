@@ -33,7 +33,7 @@ function twitchMessage({ body = 'sample message', username = 'user_name', bodySe
       }
       return [];
     },
-    style: { setProperty() {} },
+    style: { getPropertyValue: () => '', getPropertyPriority: () => '', setProperty() {} },
   };
   const wrapper = {
     tagName: 'DIV',
@@ -46,7 +46,7 @@ function twitchMessage({ body = 'sample message', username = 'user_name', bodySe
       return null;
     },
     querySelectorAll: () => [],
-    style: { setProperty() {} },
+    style: { getPropertyValue: () => '', getPropertyPriority: () => '', setProperty() {} },
   };
   return { line, wrapper };
 }
