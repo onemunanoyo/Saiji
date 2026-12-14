@@ -4,6 +4,7 @@ import { detectPlatform, detectWatchMode, getAuthorId, authorBanKey } from '../s
 import type { FilterState } from '../shared/types';
 import { mountObserver, dismountObserver } from './observer';
 import { mountCommentLock, dismountCommentLock } from './commentLock';
+import { createModeWatcher } from './mode-watch';
 import { DEFAULT_TOXIC_SETTINGS } from '../shared/toxic';
 
 const _platform = detectPlatform();
@@ -20,6 +21,13 @@ const state: FilterState = {
 
 let commentLockEnabled = false;
 
+function currentMode() {
+  const frame = platform === 'youtube'
+      ? document.querySelector<HTMLIFrameElement>('iframe#chatframe')
+      : null;
+  return { mode: detectWatchMode(), chatDocument: frame?.contentDocument ?? null };
+}
+
 async function init(): Promise<void> {
   const storage = await getStorageAll();
   state.ngWords       = storage.ngWords;
@@ -28,13 +36,21 @@ async function init(): Promise<void> {
   state.toxicSettings = storage.toxicSettings;
   commentLockEnabled  = storage.commentLockEnabled ?? false;
 
-  const mode = detectWatchMode();
-  console.info(`[Saiji] 起動 (${platform} / ${mode})`);
-  mountObserver(platform, mode, state, handleFiltered, handleBan);
+  const initial = currentMode();
+  console.info(`[Saiji] 起動 (${platform} / ${initial.mode})`);
+  mountObserver(platform, initial.mode, state, handleFiltered, handleBan);
   if (commentLockEnabled) mountCommentLock(platform);
 
   if (platform === 'youtube') {
     mountMuteButtons();
+    // The live-chat iframe is created after this script starts. Without this,
+    // a directly opened live page stays mounted on the normal-comment observer
+    // and never filters chat until an unrelated remount happens.
+    createModeWatcher(currentMode, mode => {
+      if (!state.filterEnabled) return;
+      console.info(`[Saiji] 監視モード変更 (${mode})`);
+      mountObserver(platform, mode, state, handleFiltered, handleBan);
+    }, 1000, initial);
   }
 }
 
