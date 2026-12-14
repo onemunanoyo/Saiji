@@ -262,3 +262,30 @@ test('restoring rule-hidden comments returns their original display and does not
   }
   assert.equal(filterState.violationCounter.get('user'), 1);
 });
+
+test('platform-scoped ban keys keep legacy entries active on both services', () => {
+  globalThis.document = { querySelector: () => null };
+  const comment = (text) => {
+    const node = element(text);
+    node.matches = () => false;
+    node.style.setProperty('display', 'inline-block', 'important');
+    return node;
+  };
+  const youtube = comment('hello');
+  const youtubeQuery = youtube.querySelector.bind(youtube);
+  youtube.querySelector = selector => selector === '#author-name' ? { textContent: 'alice' } : youtubeQuery(selector);
+  const twitch = comment('hello');
+  const twitchQuery = twitch.querySelector.bind(twitch);
+  twitch.querySelector = selector => selector === '[data-a-user]' ? { getAttribute: () => 'alice' } : twitchQuery(selector);
+
+  globalThis.location = { hostname: 'youtube.com' };
+  const scoped = { ...state(), bannedUsers: new Set(['youtube\u001falice']) };
+  assert.equal(ruleFilter.processElement(youtube, 'youtube', scoped, () => {}).reason, 'blacklisted');
+  globalThis.location = { hostname: 'twitch.tv' };
+  assert.equal(ruleFilter.processElement(twitch, 'twitch', scoped, () => {}).removed, false);
+
+  const legacy = { ...state(), bannedUsers: new Set(['alice']) };
+  assert.equal(ruleFilter.processElement(twitch, 'twitch', legacy, () => {}).reason, 'blacklisted');
+  globalThis.location = { hostname: 'youtube.com' };
+  assert.equal(ruleFilter.processElement(youtube, 'youtube', legacy, () => {}).reason, 'blacklisted');
+});

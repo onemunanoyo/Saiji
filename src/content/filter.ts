@@ -60,8 +60,11 @@ export function processElement(
   const text     = getMessageText(el, platform);
 
   // ① BL 済みユーザーは即非表示
-  const banKey = authorId ? authorBanKey(platform, authorId) : null;
-  if (banKey && state.bannedUsers.has(banKey)) {
+  // v1.1 stored bare author IDs. Treat them as active on every service instead
+  // of silently dropping existing mutes; new entries use the scoped key.
+  const banned = authorId !== null &&
+    (state.bannedUsers.has(authorBanKey(platform, authorId)) || state.bannedUsers.has(authorId));
+  if (banned) {
     hideByRule(el as HTMLElement);
     return { removed: true, reason: 'blacklisted', authorId };
   }
