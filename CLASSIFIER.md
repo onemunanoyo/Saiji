@@ -41,7 +41,7 @@ npm run build
 
 申請手順、権限理由、外部モデル取得に関する審査説明は `store/SUBMISSION.md`、掲載文は `store/listing-*.txt`、ポリシー原稿は `PRIVACY.md`。プライバシーポリシーの公開先とStoreへの登録・申請は利用者が手動で行います。Store承認は未取得です。
 
-実ブラウザの計測記録は `logs/browser-smoke.json` と `logs/browser-benchmark-receipt.json` に保存しています。後者の再実行には `node tools/browser-benchmark.mjs <benchmark.jsonl>` を使います（隔離ブラウザのCDPポート9227が必要）。
+実ブラウザの計測記録は `logs/browser-smoke.json` と `logs/browser-benchmark-receipt.json` に保存しています。後者の再実行には `node tools/browser-benchmark.mjs <benchmark.jsonl>` を使います。検証ツールは既定で `http://127.0.0.1:9227` に接続しますが、日常使いのブラウザの設定やタブを変更しないよう、専用の一時 `--user-data-dir` で起動したことを確認してから `SAIJI_CDP_CONFIRM=1` を設定してください。接続先は `SAIJI_CDP_ENDPOINT` で変更できます。
 
 ## HF取得とキャッシュ
 
