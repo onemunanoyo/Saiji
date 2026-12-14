@@ -397,6 +397,102 @@ try {
     check('twitch: filtering survives message container replacement', await isVisible(page, '[data-probe="t4"]') === false);
   });
 
+  await resetStorage();
+  await setStorage({ ngWords: [{ word: 'ALPHAWORD', platform: 'both' }] });
+  await withPage('https://www.youtube.com/watch?v=normal', 900, async page => {
+    check('restore: hidden before removing the NG word', await isVisible(page, '[data-probe="c1"]') === false);
+    await setStorage({ ngWords: [] });
+    await sleep(1300);
+    check('restore: visible after removing the NG word', await isVisible(page, '[data-probe="c1"]') === true);
+  });
+
+  await resetStorage();
+  await setStorage({ bannedIds: ['youtube\u001f@alice'] });
+  await withPage('https://www.youtube.com/watch?v=normal', 900, async page => {
+    check('restore: author hidden by scoped ban', await isVisible(page, '[data-probe="c1"]') === false);
+    await setStorage({ bannedIds: [] });
+    await sleep(1300);
+    check('restore: visible after removing the ban', await isVisible(page, '[data-probe="c1"]') === true);
+  });
+
+  await resetStorage();
+  await setStorage({ filterEnabled: false, ngWords: [{ word: 'ALPHAWORD', platform: 'both' }] });
+  await withPage('https://www.youtube.com/watch?v=normal', 900, async page => {
+    check('startup OFF: comments stay visible', await isVisible(page, '[data-probe="c1"]') === true);
+    await sendToTab('youtube.com/watch', { type: 'TOGGLE_FILTER', enabled: true });
+    await sleep(1400);
+    check('startup OFF: enabling the filter hides existing comments', await isVisible(page, '[data-probe="c1"]') === false);
+  });
+
+  await resetStorage();
+  await withPage('https://www.twitch.tv/fixture', 900, async page => {
+    await page.evaluate(() => document.querySelector('[data-a-target="chat-send-button"]')?.setAttribute('disabled', ''));
+    await sendToTab('twitch.tv/fixture', { type: 'TOGGLE_COMMENT_LOCK', enabled: true });
+    await sleep(900);
+    check('twitch lock: site-disabled button stays disabled while locked', await page.evaluate(() => document.querySelector('[data-a-target="chat-send-button"]')?.hasAttribute('disabled')) === true);
+    await sendToTab('twitch.tv/fixture', { type: 'TOGGLE_COMMENT_LOCK', enabled: false });
+    await sleep(900);
+    check('twitch lock: site-disabled button is not enabled on unlock', await page.evaluate(() => document.querySelector('[data-a-target="chat-send-button"]')?.hasAttribute('disabled')) === true);
+  });
+
+  await resetStorage();
+  await setStorage({ ngWords: [{ word: 'LIVEWORD', platform: 'both' }] });
+  await withPage('https://www.youtube.com/watch?v=live', 3600, async page => {
+    await page.evaluate(() => document.querySelector('#chatframe')?.remove());
+    await sleep(1200);
+    await page.evaluate(() => {
+      const frame = document.createElement('iframe');
+      frame.id = 'chatframe';
+      frame.src = 'https://www.youtube.com/live_chat?v=live&readded=1';
+      document.querySelector('#chat-slot').appendChild(frame);
+    });
+    await sleep(2400);
+    check('live: filtering resumes after iframe removal and re-add', await isVisible(page, '[data-probe="m1"]', '/live_chat') === false);
+  });
+
+  await resetStorage();
+  await setStorage({ commentLockEnabled: true });
+  await withPage('https://www.youtube.com/watch?v=live', 3600, async page => {
+    await page.evaluate(() => {
+      const old = document.querySelector('#chatframe');
+      const frame = document.createElement('iframe');
+      frame.id = 'chatframe';
+      frame.src = 'https://www.youtube.com/live_chat?v=live&locked=1';
+      old.replaceWith(frame);
+    });
+    await sleep(2400);
+    const state = await page.frames().find(frame => frame.url().includes('/live_chat'))?.evaluate(() => {
+      const button = document.querySelector('#send-button button');
+      const input = document.querySelector('#input');
+      const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+      input?.dispatchEvent(enter);
+      return { disabled: button?.hasAttribute('disabled'), prevented: enter.defaultPrevented };
+    });
+    check('lock: re-applied after live iframe replacement', state?.disabled === true && state?.prevented === true, state);
+  });
+
+  await resetStorage();
+  await setStorage({ commentLockEnabled: true });
+  await withPage('https://www.twitch.tv/fixture', 900, async page => {
+    await page.evaluate(() => {
+      const input = document.querySelector('[data-a-target="chat-input"]');
+      const button = document.querySelector('[data-a-target="chat-send-button"]');
+      input?.replaceWith(input.cloneNode(true));
+      const nextButton = button?.cloneNode(true);
+      nextButton?.removeAttribute('disabled');
+      button?.replaceWith(nextButton);
+    });
+    await sleep(1400);
+    const state = await page.evaluate(() => {
+      const button = document.querySelector('[data-a-target="chat-send-button"]');
+      const input = document.querySelector('[data-a-target="chat-input"]');
+      const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+      input?.dispatchEvent(enter);
+      return { disabled: button?.hasAttribute('disabled'), prevented: enter.defaultPrevented };
+    });
+    check('twitch lock: re-applied after input/button replacement', state.disabled === true && state.prevented === true, state);
+  });
+
   check('no requests left the fixture origins', externalRequests.length === 0, externalRequests.slice(0, 5));
 } finally {
   await context.close();
