@@ -1,0 +1,58 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { build } from 'esbuild';
+
+async function load(path) {
+  const result = await build({ entryPoints: [path], bundle: true, write: false, platform: 'node', format: 'esm' });
+  return import(`data:text/javascript;base64,${Buffer.from(result.outputFiles[0].text).toString('base64')}`);
+}
+
+const { createModeWatcher } = await load('src/content/mode-watch.ts');
+
+test('remounts when the watch mode or chat document changes', t => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  let mode = 'normal';
+  let chatDocument = null;
+  const calls = [];
+  const stop = createModeWatcher(
+      () => ({ mode, chatDocument }),
+      next => calls.push(next),
+      1000,
+      { mode, chatDocument },
+  );
+
+  t.mock.timers.tick(1000);
+  assert.deepEqual(calls, []);
+
+  mode = 'archive';
+  chatDocument = {};
+  t.mock.timers.tick(1000);
+  assert.deepEqual(calls, ['archive']);
+
+  t.mock.timers.tick(1000);
+  assert.deepEqual(calls, ['archive'], 'unchanged snapshots must not remount');
+
+  chatDocument = {};
+  t.mock.timers.tick(1000);
+  assert.deepEqual(calls, ['archive', 'archive'], 'a replaced iframe document must remount');
+
+  stop();
+  chatDocument = {};
+  t.mock.timers.tick(1000);
+  assert.deepEqual(calls, ['archive', 'archive'], 'stopped watchers must not remount');
+});
+
+test('the initial snapshot still detects a mode change that happens before the first tick', t => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  let mode = 'archive';
+  const calls = [];
+  createModeWatcher(
+      () => ({ mode, chatDocument: {} }),
+      next => calls.push(next),
+      1000,
+      { mode: 'normal', chatDocument: null },
+  );
+
+  t.mock.timers.tick(1000);
+  assert.deepEqual(calls, ['archive']);
+});
