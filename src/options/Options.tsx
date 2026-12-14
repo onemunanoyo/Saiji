@@ -163,7 +163,7 @@ export default function Options() {
                     : <ul style={s.list}>
                       {bannedIds.map(id => (
                           <li key={id} style={s.item}>
-                            <span style={{ ...s.wordText, fontFamily: 'monospace', fontSize: 12 }}>{id}</span>
+                            <span style={{ ...s.wordText, fontFamily: 'monospace', fontSize: 12 }}>{id.includes('\u001f') ? id.replace('\u001f', ': ') : `${id} (${t('blacklist_legacy')})`}</span>
                             <button
                                 style={{ ...s.delBtn, background: '#F0FDF4', color: '#16A34A' }}
                                 onClick={() => handleRemoveBan(id)}

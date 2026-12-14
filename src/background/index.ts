@@ -1,6 +1,6 @@
 import type { Message, StatsResponse } from '../shared/types';
 import { judgeToxic, toxicHealth, reconcileToxicLifecycle } from './toxic';
-import { cleanToxicSettings } from '../shared/toxic';
+import { applyToxicSettingsPatch, cleanToxicSettings } from '../shared/toxic';
 import {
   ALARM_RESET_COUNTER,
   ALARM_CLEAR_BLACKLIST,
@@ -116,6 +116,14 @@ async function handleMessage(
       await updateStorage(() => msg.type === 'ADD_NG_WORD'
         ? addNgWord(msg.word) : removeNgWord(msg.word.word, msg.word.platform));
       sendResponse({ ok: true });
+      break;
+
+    case 'UPDATE_TOXIC_SETTINGS':
+      await updateStorage(async () => {
+        const settings = applyToxicSettingsPatch(await getStorage('toxicSettings'), msg.patch);
+        await setStorage('toxicSettings', settings);
+        sendResponse({ ok: true, settings });
+      });
       break;
 
     case 'COUNT_FILTERED':

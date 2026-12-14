@@ -58,6 +58,10 @@ export function getChatContainer(platform: Platform): Element | null {
   return doc?.querySelector(SELECTORS[platform].chatContainer) ?? null;
 }
 
+export function authorBanKey(platform: Platform, authorId: string): string {
+  return `${platform}\u001f${authorId}`;
+}
+
 /** コメント要素からユーザー識別子を取得 */
 export function getAuthorId(el: Element, platform: Platform): string | null {
   if (platform === 'youtube') {

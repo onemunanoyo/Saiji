@@ -1,20 +1,21 @@
 import { useEffect, useState } from 'react';
-import { getStorage, setStorage } from '../shared/storage';
+import { getStorage } from '../shared/storage';
 import { t } from '../shared/i18n';
 import { DEFAULT_TOXIC_SETTINGS, README_THRESHOLDS, TOXIC_LABELS } from '../shared/toxic';
-import type { ToxicLabel, ToxicResponse, ToxicSettings } from '../shared/toxic';
+import type { ToxicLabel, ToxicResponse, ToxicSettings, ToxicSettingsPatch } from '../shared/toxic';
 import type { Message } from '../shared/types';
 
 export default function ToxicOptions() {
   const [settings, setSettings] = useState<ToxicSettings>(structuredClone(DEFAULT_TOXIC_SETTINGS));
-  const [loaded, setLoaded] = useState(false);
+  const [baseline, setBaseline] = useState<ToxicSettings>();
+  const [thresholdDrafts, setThresholdDrafts] = useState<Partial<Record<ToxicLabel, string>>>({});
   const [status, setStatus] = useState('');
   const [text, setText] = useState('');
   const [result, setResult] = useState<ToxicResponse | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    void getStorage('toxicSettings').then(value => { setSettings(value); setLoaded(true); });
+    void getStorage('toxicSettings').then(value => { setSettings(value); setBaseline(value); });
   }, []);
 
   function setThreshold(label: ToxicLabel, value: number | undefined) {
@@ -22,14 +23,35 @@ export default function ToxicOptions() {
     if (value === undefined) delete thresholds[label];
     else thresholds[label] = value;
     setSettings({ ...settings, thresholds });
+    setThresholdDrafts(drafts => ({ ...drafts, [label]: undefined }));
     setStatus('');
   }
 
   async function save() {
+    if (!baseline) return;
+    const thresholds: ToxicSettingsPatch['thresholds'] = {};
+    for (const label of TOXIC_LABELS) {
+      const draft = thresholdDrafts[label];
+      const enabled = settings.thresholds[label] !== undefined;
+      const value = enabled && draft !== undefined ? Number(draft) : settings.thresholds[label];
+      if (value !== undefined && (!Number.isFinite(value) || value <= 0 || value > 1)) {
+        setStatus(t('ai_threshold_invalid'));
+        return;
+      }
+      if (value !== baseline.thresholds[label]) thresholds[label] = value ?? null;
+    }
+    const patch: ToxicSettingsPatch = { thresholds };
+    if (settings.enabled !== baseline.enabled) patch.enabled = settings.enabled;
+    if (settings.backend !== baseline.backend) patch.backend = settings.backend;
+    if (settings.downloadMissingModel !== baseline.downloadMissingModel) patch.downloadMissingModel = settings.downloadMissingModel;
+
     setBusy(true);
     try {
-
-      await setStorage('toxicSettings', settings);
+      const response = await chrome.runtime.sendMessage({ type: 'UPDATE_TOXIC_SETTINGS', patch } satisfies Message);
+      if (!response?.ok) throw Error('Settings update failed');
+      setBaseline(response.settings);
+      setSettings(response.settings);
+      setThresholdDrafts({});
       setStatus(t('ai_saved'));
     } catch {
       setStatus(t('ai_unavailable'));
@@ -56,8 +78,8 @@ export default function ToxicOptions() {
     finally { setBusy(false); }
   }
 
-  if (!loaded) return <p>{t('loading')}</p>;
-  return <section>
+  if (!baseline) return <p>{t('loading')}</p>;
+  return <section><fieldset disabled={busy} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
     <p role="note" style={{ padding: 12, background: '#FFF7ED', lineHeight: 1.7 }}>{t('ai_experimental')}</p>
     <p style={{ fontSize: 13, lineHeight: 1.7 }}>{t('ai_description')}</p>
     <p style={{ fontSize: 12, color: '#6B7280', lineHeight: 1.7 }}>{t('ai_caveat')}</p>
@@ -76,15 +98,19 @@ export default function ToxicOptions() {
       <option value="auto">{t('ai_backend_auto')}</option><option value="webgpu">{t('ai_backend_gpu')}</option><option value="wasm">{t('ai_backend_cpu')}</option>
     </select></label>
     <p style={{ fontSize: 12 }}>{t('ai_backend_hint')}</p>
-    <button onClick={() => { setSettings({ ...settings, thresholds: structuredClone(DEFAULT_TOXIC_SETTINGS.thresholds) }); setStatus(''); }}>{t('ai_preset_benchmark')}</button>
-    <button onClick={() => { setSettings({ ...settings, thresholds: { ...README_THRESHOLDS } }); setStatus(''); }}>{t('ai_preset_reasons')}</button>
+    <button onClick={() => { setSettings({ ...settings, thresholds: structuredClone(DEFAULT_TOXIC_SETTINGS.thresholds) }); setThresholdDrafts({}); setStatus(''); }}>{t('ai_preset_benchmark')}</button>
+    <button onClick={() => { setSettings({ ...settings, thresholds: { ...README_THRESHOLDS } }); setThresholdDrafts({}); setStatus(''); }}>{t('ai_preset_reasons')}</button>
     <p style={{ fontSize: 12 }}>{t('ai_preset_hint')}</p>
     {TOXIC_LABELS.map(label => <div key={label} style={{ display: 'flex', alignItems: 'center', gap: 12, margin: '10px 0' }}>
       <label style={{ flex: 1 }}><input type="checkbox" checked={settings.thresholds[label] !== undefined}
           onChange={e => setThreshold(label, e.target.checked ? DEFAULT_TOXIC_SETTINGS.thresholds[label] ?? 0.7 : undefined)} /> {t(`ai_label_${label}`)}</label>
       <input aria-label={`${t(`ai_label_${label}`)} ${t('ai_threshold')}`} type="number" min="0.000001" max="1" step="any"
-          disabled={settings.thresholds[label] === undefined} value={settings.thresholds[label] ?? 0.7}
-          onChange={e => { const n = Number(e.target.value); if (Number.isFinite(n) && n > 0 && n <= 1) setThreshold(label, n); }} style={{ width: 65 }} />
+          disabled={settings.thresholds[label] === undefined} value={thresholdDrafts[label] ?? settings.thresholds[label] ?? 0.7}
+          onChange={e => {
+            const value = e.target.value;
+            setThresholdDrafts(drafts => ({ ...drafts, [label]: value }));
+            setStatus('');
+          }} style={{ width: 65 }} />
     </div>)}
     <div style={{ display: 'flex', gap: 12, marginTop: 16 }}>
       <button disabled={busy} onClick={() => void save()}>{t('ai_save')}</button>
@@ -100,5 +126,5 @@ export default function ToxicOptions() {
     {result && (result.ok ? <ul>{TOXIC_LABELS.map(label => <li key={label}>
       {t(`ai_label_${label}`)}: {(result.scores[label] * 100).toFixed(1)}%
     </li>)}</ul> : <p role="alert">{t(result.error === 'disabled' ? 'ai_test_disabled' : 'ai_unavailable')}</p>)}
-  </section>;
+  </fieldset></section>;
 }

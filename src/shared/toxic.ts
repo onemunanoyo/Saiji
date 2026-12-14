@@ -11,6 +11,20 @@ export interface ToxicSettings {
   backend?: 'auto' | 'webgpu' | 'wasm';
   thresholds: Partial<Record<ToxicLabel, number>>;
 }
+export type ToxicSettingsPatch = Partial<Omit<ToxicSettings, 'thresholds'>> & {
+  thresholds?: Partial<Record<ToxicLabel, number | null>>;
+};
+
+export function applyToxicSettingsPatch(settings: ToxicSettings, patch: ToxicSettingsPatch): ToxicSettings {
+  const thresholds = { ...settings.thresholds };
+  for (const label of TOXIC_LABELS) {
+    const value = patch.thresholds?.[label];
+    if (value === null) delete thresholds[label];
+    else if (value !== undefined) thresholds[label] = value;
+  }
+  return cleanToxicSettings({ ...settings, ...patch, thresholds });
+}
+
 export type ToxicResponse = { ok: true; scores: ToxicScores } | { ok: false; error: string };
 
 export const README_THRESHOLDS: ToxicSettings['thresholds'] = { harassment: 0.6, obscene: 0.6, discrimination: 0.6, threat: 0.6, spoiler: 0.7, self_promotion: 0.7, spam: 0.7 };

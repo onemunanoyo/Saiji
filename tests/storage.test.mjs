@@ -93,4 +93,12 @@ test('background serializes concurrent list mutations and filtered counts', asyn
   assert.deepEqual(store.ngWords, [{ word: 'legacy', platform: 'both' }, ...words]);
   assert.deepEqual(store.bannedIds, ['one', 'two']);
   assert.deepEqual(await send({ type: 'GET_STATS' }), { filtered: 2, banned: 2 });
+  await Promise.all([
+    send({ type: 'UPDATE_TOXIC_SETTINGS', patch: { enabled: true, thresholds: { toxicity: null } } }),
+    send({ type: 'UPDATE_TOXIC_SETTINGS', patch: { backend: 'wasm', thresholds: { threat: 0.25 } } }),
+  ]);
+  assert.equal(store.toxicSettings.enabled, true);
+  assert.equal(store.toxicSettings.backend, 'wasm');
+  assert.equal(store.toxicSettings.thresholds.toxicity, undefined);
+  assert.equal(store.toxicSettings.thresholds.threat, 0.25);
 });
