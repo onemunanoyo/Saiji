@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Saiji fixture: YouTube live chat</title>
+<style>
+  body { font-family: sans-serif; margin: 0; }
+  yt-live-chat-text-message-renderer { display: block; padding: 4px; border-bottom: 1px solid #eee; }
+  #footer { margin-top: 12px; }
+</style>
+</head>
+<body>
+  <div id="items">
+    <yt-live-chat-text-message-renderer data-probe="m1">
+      <div id="author-name">alice</div>
+      <div id="message">Live chat with LIVEWORD marker</div>
+    </yt-live-chat-text-message-renderer>
+    <yt-live-chat-text-message-renderer data-probe="m2">
+      <div id="author-name">bob</div>
+      <div id="message">A safe live chat message</div>
+    </yt-live-chat-text-message-renderer>
+  </div>
+  <div id="footer">
+    <div id="send-button"><button type="button">Send</button></div>
+    <div id="input" contenteditable="true"></div>
+  </div>
+</body>
+</html>

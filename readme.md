@@ -91,8 +91,11 @@ npm run typecheck     # TypeScriptの型チェック
 npm test              # 自動テスト
 npm run build         # dist/へ開発用ビルド
 npm run dev           # 変更を監視してビルド
+npm run smoke:chat    # YouTube/Twitch模擬ページでのローカルE2E（外部通信なし）
 npm run package:store # モデルを含まないStore用ビルドとZIPを生成
 ```
+
+`npm run smoke:chat` は `dist/` を読み込み、`tools/fixtures/` のYouTube/Twitch模擬ページに対して、コメント・返信・ライブチャット・Twitchチャット・コメントロック・フィルタ切替・SPA遷移・コンテナ差し替えを検証します。リクエストはローカルfixtureだけに返し、外部サイトへは接続しません。Playwrightのheadless shellは拡張機能を読み込めないため、フルChrome/Chromiumを `SAIJI_CHROME=/path/to/chrome npm run smoke:chat` のように指定してください（`SAIJI_HEADED=1` で画面表示）。
 
 GitHub Releases への公開は `v` で始まるタグを push したときに実行します。
 

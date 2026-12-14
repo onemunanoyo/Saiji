@@ -9,6 +9,7 @@
     "build": "node build.mjs",
     "dev": "node build.mjs --watch",
     "typecheck": "tsc --noEmit",
+    "smoke:chat": "node tools/chat-smoke.mjs",
     "package:store": "node build.mjs --store && node tools/package-store.mjs"
   },
   "devDependencies": {

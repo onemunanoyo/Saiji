@@ -1,0 +1,413 @@
+/**
+ * Local, network-free end-to-end smoke test for the chat filters.
+ *
+ * The extension only runs on youtube.com / twitch.tv origins, so this harness
+ * keeps those origins and fulfills every document from tools/fixtures. No
+ * request reaches YouTube or Twitch. Run `npm run build` first.
+ *
+ * Set SAIJI_CHROME to a full Chrome/Chromium binary when Playwright's default
+ * headless shell is used (the shell cannot load MV3 extensions).
+ */
+import { chromium } from 'playwright';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { isDeepStrictEqual } from 'node:util';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const extensionPath = join(root, 'dist');
+const fixtureDir = join(root, 'tools', 'fixtures');
+const sleep = ms => new Promise(done => setTimeout(done, ms));
+
+try {
+  await readFile(join(extensionPath, 'manifest.json'));
+} catch {
+  console.error('[saiji] dist/manifest.json is missing; run `npm run build` first');
+  process.exit(1);
+}
+
+const fixtures = Object.fromEntries(await Promise.all(
+    ['youtube-normal', 'youtube-live', 'youtube-live-chat', 'twitch-chat']
+        .map(async name => [name, await readFile(join(fixtureDir, `${name}.html`), 'utf8')]),
+));
+
+const profile = await mkdtemp(join(tmpdir(), 'saiji-chat-smoke-'));
+const launchOptions = {
+  headless: !process.env.SAIJI_HEADED,
+  args: [
+    `--disable-extensions-except=${extensionPath}`,
+    `--load-extension=${extensionPath}`,
+    '--disable-blink-features=AutomationControlled',
+  ],
+  viewport: { width: 1280, height: 900 },
+  locale: 'en-US',
+  timezoneId: 'Asia/Tokyo',
+};
+if (process.env.SAIJI_CHROME) launchOptions.executablePath = process.env.SAIJI_CHROME;
+else launchOptions.channel = 'chromium';
+
+const context = await chromium.launchPersistentContext(profile, launchOptions);
+const externalRequests = [];
+const checks = [];
+const check = (name, ok, detail) => {
+  checks.push({ name, ok: Boolean(ok), detail });
+  console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${detail === undefined ? '' : ' ' + JSON.stringify(detail)}`);
+};
+
+const fulfill = (route, name) => route.fulfill({
+  contentType: 'text/html; charset=utf-8',
+  body: fixtures[name],
+});
+
+await context.route('**/*', route => {
+  const request = route.request();
+  const url = new URL(request.url());
+  const isDocument = request.resourceType() === 'document';
+  if (url.hostname === 'youtube.com' || url.hostname === 'www.youtube.com') {
+    if (!isDocument) return route.abort();
+    if (url.pathname === '/live_chat') return fulfill(route, 'youtube-live-chat');
+    if (url.pathname === '/watch') return fulfill(route, url.searchParams.get('v') === 'live' ? 'youtube-live' : 'youtube-normal');
+    if (url.pathname === '/') return fulfill(route, 'youtube-normal');
+    return route.abort();
+  }
+  if (url.hostname === 'twitch.tv' || url.hostname === 'www.twitch.tv') {
+    return isDocument ? fulfill(route, 'twitch-chat') : route.abort();
+  }
+  externalRequests.push(request.url());
+  return route.abort();
+});
+
+let worker;
+try {
+  [worker] = context.serviceWorkers();
+  if (!worker) worker = await context.waitForEvent('serviceworker', { timeout: 15000 });
+} catch {
+  console.error('[saiji] the extension did not start. Set SAIJI_CHROME to a full Chrome/Chromium binary.');
+  await context.close();
+  await rm(profile, { recursive: true, force: true });
+  process.exit(1);
+}
+
+// The install handler writes defaults asynchronously; wait it out and verify
+// every write so the smoke test does not race extension initialization.
+await sleep(2000);
+const swEval = async (fn, arg) => {
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const current = context.serviceWorkers()[0];
+    if (current) {
+      try { return await current.evaluate(fn, arg); } catch { /* worker restarted */ }
+    }
+    await sleep(300);
+  }
+  throw new Error('extension service worker is unavailable');
+};
+const setStorage = async value => {
+  for (let attempt = 0; attempt < 12; attempt++) {
+    await swEval(async value => { await chrome.storage.local.set(value); }, value);
+    const current = await swEval(async keys => chrome.storage.local.get(keys), Object.keys(value));
+    const ok = Object.entries(value).every(([key, expected]) =>
+        isDeepStrictEqual(current[key], expected));
+    if (ok) return;
+    await sleep(250);
+  }
+  throw new Error(`storage did not settle: ${JSON.stringify(value)}`);
+};
+const sendToTab = async (urlPart, message) => {
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const sent = await swEval(async ({ urlPart, message }) => {
+      const tabs = await chrome.tabs.query({});
+      const tab = tabs.find(tab => (tab.url || '').includes(urlPart));
+      if (!tab) return false;
+      try { await chrome.tabs.sendMessage(tab.id, message); return true; } catch { return false; }
+    }, { urlPart, message });
+    if (sent) return;
+    await sleep(200);
+  }
+  throw new Error(`content script did not accept ${message.type}`);
+};
+
+const resetStorage = async () => {
+  await setStorage({ filterEnabled: true, ngWords: [], bannedIds: [], commentLockEnabled: false });
+  await sleep(600);
+};
+
+const isVisible = async (page, selector, framePart) => {
+  const target = framePart ? page.frames().find(frame => frame.url().includes(framePart)) : page;
+  if (!target) return null;
+  return target.evaluate(selector => {
+    const element = document.querySelector(selector);
+    return element ? element.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) : null;
+  }, selector);
+};
+
+const withPage = async (url, waitMs, run) => {
+  const page = await context.newPage();
+  const logs = [];
+  page.on('console', message => { if (message.text().includes('Saiji')) logs.push(message.text()); });
+  await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 15000 });
+  await sleep(waitMs);
+  try { await run(page, logs); } finally { await page.close(); }
+};
+
+const addTwitchMessage = (page, { probe, user, text, wrap = false }) => page.evaluate(({ probe, user, text, wrap }) => {
+  const holder = document.createElement('div');
+  holder.innerHTML = `<div class="chat-line__message" data-a-target="chat-line-message" data-a-user="${user}" data-probe="${probe}">
+    <span class="chat-line__message--username"><span data-a-user="${user}">${user}</span></span>
+    <span class="text-fragment">${text}</span>
+  </div>`;
+  const message = holder.firstElementChild;
+  if (wrap) {
+    const wrapper = document.createElement('div');
+    wrapper.className = 'wrapper';
+    wrapper.dataset.probe = probe;
+    wrapper.style.border = '1px solid transparent';
+    wrapper.appendChild(message);
+    document.querySelector('.chat-scrollable-area__message-container').appendChild(wrapper);
+  } else {
+    document.querySelector('.chat-scrollable-area__message-container').appendChild(message);
+  }
+}, { probe, user, text, wrap });
+
+try {
+  // 1. YouTube normal comments: NG on a top-level comment and on a reply.
+  await resetStorage();
+  await setStorage({ ngWords: [{ word: 'ALPHAWORD', platform: 'both' }] });
+  await withPage('https://www.youtube.com/watch?v=normal', 900, async page => {
+    check('youtube normal: matching comment hidden', await isVisible(page, '[data-probe="c1"]') === false);
+    check('youtube normal: unrelated comment stays visible', await isVisible(page, '[data-probe="c2"]') === true);
+  });
+
+  await resetStorage();
+  await setStorage({ ngWords: [{ word: 'BETAWORD', platform: 'both' }] });
+  await withPage('https://www.youtube.com/watch?v=normal', 900, async page => {
+    check('youtube reply: parent stays visible', await isVisible(page, '[data-probe="c1"]') === true);
+    check('youtube reply: matching reply hidden', await isVisible(page, '[data-probe="r1"]') === false);
+  });
+
+  // 2. Platform-specific NG words.
+  await resetStorage();
+  await setStorage({ ngWords: [{ word: 'ALPHAWORD', platform: 'youtube_live' }] });
+  await withPage('https://www.youtube.com/watch?v=normal', 900, async page => {
+    check('platform: youtube_live word does not hide a normal comment', await isVisible(page, '[data-probe="c1"]') === true);
+    await setStorage({ ngWords: [{ word: 'ALPHAWORD', platform: 'youtube_normal' }] });
+    await sleep(1200);
+    check('platform: youtube_normal word hides a normal comment', await isVisible(page, '[data-probe="c1"]') === false);
+  });
+
+  // 3. Filter OFF restores rule-hidden comments, ON hides again.
+  await resetStorage();
+  await setStorage({ ngWords: [{ word: 'ALPHAWORD', platform: 'both' }] });
+  await withPage('https://www.youtube.com/watch?v=normal', 900, async page => {
+    check('toggle: hidden before OFF', await isVisible(page, '[data-probe="c1"]') === false);
+    await sendToTab('youtube.com/watch', { type: 'TOGGLE_FILTER', enabled: false });
+    await sleep(700);
+    check('toggle: restored after OFF', await isVisible(page, '[data-probe="c1"]') === true);
+    await sendToTab('youtube.com/watch', { type: 'TOGGLE_FILTER', enabled: true });
+    await sleep(1400);
+    check('toggle: hidden after ON', await isVisible(page, '[data-probe="c1"]') === false);
+  });
+
+  // 4. A comment appended after the initial mount.
+  await resetStorage();
+  await setStorage({ ngWords: [{ word: 'GAMMAWORD', platform: 'both' }] });
+  await withPage('https://www.youtube.com/watch?v=normal', 3600, async page => {
+    check('late comment: appended comment hidden', await isVisible(page, '[data-probe="c3"]') === false);
+  });
+
+  // 5. SPA navigation via pushState.
+  await resetStorage();
+  await setStorage({ ngWords: [{ word: 'DELTAWORD', platform: 'both' }] });
+  await withPage('https://www.youtube.com/watch?v=spa', 900, async page => {
+    await page.click('#next-video');
+    await sleep(1500);
+    check('spa: url changed', page.url().includes('spa-next'));
+    check('spa: new comment hidden after remount', await isVisible(page, '[data-probe="s1"]') === false);
+  });
+
+  // 6. Live chat iframe created after the content script starts.
+  await resetStorage();
+  await setStorage({ ngWords: [{ word: 'LIVEWORD', platform: 'both' }] });
+  await withPage('https://www.youtube.com/watch?v=live', 3600, async page => {
+    check('live: chat iframe mounted', Boolean(page.frames().find(frame => frame.url().includes('/live_chat'))));
+    check('live: matching chat message hidden on first load', await isVisible(page, '[data-probe="m1"]', '/live_chat') === false);
+    check('live: unrelated chat message visible', await isVisible(page, '[data-probe="m2"]', '/live_chat') === true);
+  });
+
+  // 7. Replacing the chat iframe must not disable filtering.
+  await resetStorage();
+  await setStorage({ ngWords: [{ word: 'LIVEWORD', platform: 'both' }] });
+  await withPage('https://www.youtube.com/watch?v=live', 3600, async page => {
+    await page.evaluate(() => {
+      const old = document.querySelector('#chatframe');
+      const frame = document.createElement('iframe');
+      frame.id = 'chatframe';
+      frame.src = 'https://www.youtube.com/live_chat?v=live&replaced=1';
+      old.replaceWith(frame);
+    });
+    await sleep(2200);
+    check('live: filtering survives iframe replacement', await isVisible(page, '[data-probe="m1"]', '/live_chat') === false);
+  });
+
+  // 8. Comment lock on the live chat input.
+  await resetStorage();
+  await setStorage({ commentLockEnabled: true });
+  await withPage('https://www.youtube.com/watch?v=live', 3600, async page => {
+    const state = await page.frames().find(frame => frame.url().includes('/live_chat'))?.evaluate(() => {
+      const button = document.querySelector('#send-button button');
+      const input = document.querySelector('#input');
+      const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+      input?.dispatchEvent(enter);
+      return { disabled: button?.hasAttribute('disabled'), prevented: enter.defaultPrevented };
+    });
+    check('lock: live send button disabled', state?.disabled === true, state);
+    check('lock: live Enter blocked', state?.prevented === true);
+    await sendToTab('youtube.com/watch', { type: 'TOGGLE_COMMENT_LOCK', enabled: false });
+    await sleep(900);
+    const unlocked = await page.frames().find(frame => frame.url().includes('/live_chat'))?.evaluate(() => {
+      const button = document.querySelector('#send-button button');
+      const input = document.querySelector('#input');
+      const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+      input?.dispatchEvent(enter);
+      return { disabled: button?.hasAttribute('disabled'), prevented: enter.defaultPrevented };
+    });
+    check('lock: live send button restored', unlocked?.disabled === false, unlocked);
+    check('lock: live Enter restored', unlocked?.prevented === false);
+  });
+
+  // 9. Twitch: NG, reply wrapper, ban, platform filter, lock, SPA, DOM reuse.
+  await resetStorage();
+  await setStorage({ ngWords: [{ word: 'EPSILONWORD', platform: 'both' }] });
+  await withPage('https://www.twitch.tv/fixture', 900, async page => {
+    check('twitch: matching message hidden', await isVisible(page, '[data-probe="t1"]') === false);
+    check('twitch: unrelated message visible', await isVisible(page, '[data-probe="t2"]') === true);
+  });
+
+  await resetStorage();
+  await setStorage({ ngWords: [{ word: 'ZETAWORD', platform: 'both' }] });
+  await withPage('https://www.twitch.tv/fixture', 900, async page => {
+    await addTwitchMessage(page, { probe: 'w1', user: 'probeuser', text: 'Wrapped ZETAWORD message', wrap: true });
+    await sleep(1200);
+    check('twitch: wrapped message hidden', await isVisible(page, '[data-probe="w1"]') === false);
+  });
+
+  await resetStorage();
+  await setStorage({ bannedIds: ['twitch\u001fprobeuser'] });
+  await withPage('https://www.twitch.tv/fixture', 900, async page => {
+    await addTwitchMessage(page, { probe: 'b1', user: 'probeuser', text: 'Safe but banned author' });
+    await sleep(1200);
+    check('twitch: scoped banned author hidden', await isVisible(page, '[data-probe="b1"]') === false);
+  });
+
+  await resetStorage();
+  await setStorage({ ngWords: [{ word: 'EPSILONWORD', platform: 'youtube_live' }] });
+  await withPage('https://www.twitch.tv/fixture', 900, async page => {
+    check('twitch: youtube_live word does not hide Twitch', await isVisible(page, '[data-probe="t1"]') === true);
+  });
+
+  await resetStorage();
+  await setStorage({ commentLockEnabled: true });
+  await withPage('https://www.twitch.tv/fixture', 900, async page => {
+    const state = await page.evaluate(() => {
+      const button = document.querySelector('[data-a-target="chat-send-button"]');
+      const input = document.querySelector('[data-a-target="chat-input"]');
+      const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+      const ime = new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true, cancelable: true });
+      input?.dispatchEvent(enter);
+      input?.dispatchEvent(ime);
+      return { disabled: button?.hasAttribute('disabled'), prevented: enter.defaultPrevented, imePrevented: ime.defaultPrevented };
+    });
+    check('twitch lock: send button disabled', state.disabled === true, state);
+    check('twitch lock: Enter blocked', state.prevented === true);
+    check('twitch lock: IME Enter allowed', state.imePrevented === false);
+    await sendToTab('twitch.tv/fixture', { type: 'TOGGLE_COMMENT_LOCK', enabled: false });
+    await sleep(900);
+    const unlocked = await page.evaluate(() => {
+      const button = document.querySelector('[data-a-target="chat-send-button"]');
+      const input = document.querySelector('[data-a-target="chat-input"]');
+      const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+      input?.dispatchEvent(enter);
+      return { disabled: button?.hasAttribute('disabled'), prevented: enter.defaultPrevented };
+    });
+    check('twitch lock: send button restored', unlocked.disabled === false, unlocked);
+    check('twitch lock: Enter restored', unlocked.prevented === false);
+  });
+
+  await resetStorage();
+  await setStorage({ ngWords: [{ word: 'SPAWORD', platform: 'both' }] });
+  await withPage('https://www.twitch.tv/fixture', 900, async page => {
+    await page.click('#next-channel');
+    await sleep(1500);
+    check('twitch spa: url changed', page.url().includes('otherchannel'));
+    check('twitch spa: new message hidden after remount', await isVisible(page, '[data-probe="t3"]') === false);
+  });
+
+  await resetStorage();
+  await setStorage({ ngWords: [{ word: 'EPSILONWORD', platform: 'both' }] });
+  await withPage('https://www.twitch.tv/fixture', 900, async page => {
+    check('twitch reuse: hidden before text change', await isVisible(page, '[data-probe="t1"]') === false);
+    await page.evaluate(() => { document.querySelector('[data-probe="t1"] .text-fragment').textContent = 'safe text'; });
+    await sleep(900);
+    check('twitch reuse: restored after safe text', await isVisible(page, '[data-probe="t1"]') === true);
+    await page.evaluate(() => { document.querySelector('[data-probe="t1"] .text-fragment').textContent = 'EPSILONWORD again'; });
+    await sleep(900);
+    check('twitch reuse: hidden after matching text', await isVisible(page, '[data-probe="t1"]') === false);
+  });
+
+  await resetStorage();
+  await setStorage({ ngWords: [{ word: 'REPLACEDWORD', platform: 'both' }] });
+  await withPage('https://www.youtube.com/watch?v=normal', 900, async page => {
+    await page.evaluate(() => {
+      const old = document.querySelector('#comments #sections #contents');
+      const next = document.createElement('div');
+      next.id = 'contents';
+      next.innerHTML = '<ytd-comment-thread-renderer data-probe="c4"><div id="comment-container"><ytd-comment-view-model id="comment"><div id="body"><div id="main"><div id="header"><div id="header-author"><a id="author-text" href="/@zoe">@zoe</a></div></div><div id="content-text">Replaced container REPLACEDWORD marker</div></div></div></ytd-comment-view-model></div></ytd-comment-thread-renderer>';
+      old.replaceWith(next);
+    });
+    await sleep(1800);
+    check('youtube: filtering survives comments container replacement', await isVisible(page, '[data-probe="c4"]') === false);
+  });
+
+  await resetStorage();
+  await setStorage({ ngWords: [{ word: 'ITEMSREPLACEDWORD', platform: 'both' }] });
+  await withPage('https://www.youtube.com/watch?v=live', 3600, async page => {
+    const frame = page.frames().find(frame => frame.url().includes('/live_chat'));
+    await frame.evaluate(() => {
+      const old = document.querySelector('#items');
+      const next = document.createElement('div');
+      next.id = 'items';
+      next.innerHTML = '<yt-live-chat-text-message-renderer data-probe="m3"><div id="author-name">zoe</div><div id="message">Items replaced ITEMSREPLACEDWORD marker</div></yt-live-chat-text-message-renderer>';
+      old.replaceWith(next);
+    });
+    await sleep(1800);
+    check('live: filtering survives #items replacement', await isVisible(page, '[data-probe="m3"]', '/live_chat') === false);
+  });
+
+  await resetStorage();
+  await setStorage({ ngWords: [{ word: 'CONTAINERWORD', platform: 'both' }] });
+  await withPage('https://www.twitch.tv/fixture', 900, async page => {
+    await page.evaluate(() => {
+      const old = document.querySelector('.chat-scrollable-area__message-container');
+      const next = document.createElement('div');
+      next.className = 'chat-scrollable-area__message-container';
+      next.innerHTML = '<div class="chat-line__message" data-a-target="chat-line-message" data-a-user="zoe" data-probe="t4"><span class="text-fragment">Container CONTAINERWORD marker</span></div>';
+      old.replaceWith(next);
+    });
+    await sleep(1800);
+    check('twitch: filtering survives message container replacement', await isVisible(page, '[data-probe="t4"]') === false);
+  });
+
+  check('no requests left the fixture origins', externalRequests.length === 0, externalRequests.slice(0, 5));
+} finally {
+  await context.close();
+  await rm(profile, { recursive: true, force: true });
+}
+
+const failed = checks.filter(check => !check.ok);
+await mkdir(join(root, 'logs'), { recursive: true });
+await writeFile(join(root, 'logs', 'chat-smoke.json'), JSON.stringify({ checks, failed: failed.length }, null, 2));
+console.log(`\n${checks.length - failed.length}/${checks.length} checks passed`);
+if (failed.length) {
+  console.error(`[saiji] ${failed.length} check(s) failed`);
+  process.exit(1);
+}
