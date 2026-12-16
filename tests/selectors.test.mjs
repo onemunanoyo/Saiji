@@ -19,6 +19,7 @@ function twitchMessage({ body = 'sample message', username = 'user_name', bodySe
   };
   const line = {
     tagName: 'DIV',
+    getAttribute: () => null,
     dataset: {},
     textContent: `${username}: ${body}`,
     matches: selector => selector === '.chat-line__message',
@@ -37,6 +38,7 @@ function twitchMessage({ body = 'sample message', username = 'user_name', bodySe
   };
   const wrapper = {
     tagName: 'DIV',
+    getAttribute: () => null,
     dataset: {},
     textContent: line.textContent,
     matches: () => false,

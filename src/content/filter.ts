@@ -1,10 +1,11 @@
 import type { FilterResult, FilterState, Platform } from '../shared/types';
 import { getAuthorId, getMessageText, detectWatchMode, authorBanKey } from '../shared/selectors';
 
+import { createRowTracker, messageId } from './filtered-count';
 import { restoreToxic } from './toxic';
 
 const hiddenByRule = new Map<HTMLElement, { value: string; priority: string }>();
-const countedViolations = new WeakMap<Element, string>();
+const trackViolation = createRowTracker();
 
 function restoreRuleElement(el: HTMLElement, display: { value: string; priority: string }): void {
   if (el.style.getPropertyValue('display') === 'none' && el.style.getPropertyPriority('display') === 'important') {
@@ -79,7 +80,7 @@ function violationKey(el: Element, platform: Platform, author: string, text: str
     return JSON.stringify([platform, mode, video, author, id || null, id ? null : text]);
   }
   if (mode !== 'archive') return null;
-  const id = el.getAttribute('data-message-id') || el.id;
+  const id = messageId(el, mode);
   return id ? JSON.stringify([platform, mode, video, author, id]) : null;
 }
 
@@ -103,9 +104,10 @@ export function processElement(
   const banned = authorId !== null &&
     (state.bannedUsers.has(authorBanKey(platform, authorId)) || state.bannedUsers.has(authorId));
   const snapshot = JSON.stringify([authorId, text]);
+  const id = messageId(el, watchMode);
   if (banned) {
     // Unmuting rescans existing rows. Never turn muted history into new strikes.
-    countedViolations.set(el, snapshot);
+    trackViolation(el, snapshot, id, true);
     const key = violationKey(el, platform, authorId, text);
     if (key) state.seenViolationKeys.add(key);
     state.violationCounter.delete(authorId);
@@ -129,14 +131,22 @@ export function processElement(
   });
 
   if (!matched) {
+    if (text) trackViolation(el, snapshot, id, false);
     return { removed: false, reason: null, authorId };
   }
 
   hideByRule(el as HTMLElement);
 
   // ③ 違反カウント更新
-  if (authorId && countedViolations.get(el) !== snapshot) {
-    countedViolations.set(el, snapshot);
+  if (authorId && !trackViolation(el, snapshot, id, true)) {
+    // If the ID arrived after the first hide, remember it across seeks too.
+    if (watchMode === 'archive' && id && state.seenViolationKeys.size < 4096) {
+      const key = violationKey(el, platform, authorId, text);
+      if (key) state.seenViolationKeys.add(key);
+    }
+    return { removed: true, reason: 'ng_word', authorId };
+  }
+  if (authorId) {
     const key = violationKey(el, platform, authorId, text);
     if (key) {
       if (state.seenViolationKeys.has(key)) return { removed: true, reason: 'ng_word', authorId };

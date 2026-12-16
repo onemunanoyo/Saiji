@@ -43,3 +43,27 @@ test('live, normal and ID-less archive messages retain per-element counting', ()
     assert.equal(count(row(id), 'y'), true);
   }
 });
+
+test('late ID transfers a counted hide and different IDs reuse a slot (#73, #74)', () => {
+  globalThis.location = new URL('https://www.youtube.com/watch?v=one');
+  const mount = createFilteredCounter();
+  const slot = row('');
+  assert.equal(mount('youtube', 'archive')(slot, 'msg'), true);
+  slot.id = 'first';
+  const count = mount('youtube', 'archive');
+  assert.equal(count(slot, 'msg'), false);
+  assert.equal(count(row('first'), 'msg'), false);
+  slot.id = 'second';
+  assert.equal(count(slot, 'msg'), true);
+});
+
+test('a safe intermediate row allows another hide, a stable ID prevents edit recounts (#78)', () => {
+  globalThis.location = new URL('https://www.twitch.tv/channel');
+  for (const id of [null, 'stable']) {
+    const slot = row('slot', id);
+    const count = createFilteredCounter()('twitch', 'live');
+    assert.equal(count(slot, 'BAD'), true);
+    assert.equal(count(slot, 'hi', false), false);
+    assert.equal(count(slot, 'BAD'), !id);
+  }
+});
