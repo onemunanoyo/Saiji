@@ -75,6 +75,18 @@ export function getChatContainer(platform: Platform): Element | null {
   return doc?.querySelector(SELECTORS[platform].chatContainer) ?? null;
 }
 
+export function authorKeys(platform: Platform, id: string, row: Element): string[] {
+  const ids = [id];
+  if (platform === 'youtube') {
+    if (id.startsWith('@')) ids.push('@' + encodeURIComponent(id.slice(1)));
+    if (id.startsWith('channel:')) {
+      const name = row.querySelector('#author-name')?.textContent?.trim();
+      if (name) ids.push(name);
+    }
+  }
+  return ids.flatMap(value => [authorBanKey(platform, value), value]);
+}
+
 export function authorBanKey(platform: Platform, authorId: string): string {
   return `${platform}\u001f${authorId}`;
 }
@@ -102,7 +114,9 @@ export function getAuthorId(el: Element, platform: Platform): string | null {
         try {
           const path = new URL(href, 'https://www.youtube.com').pathname;
           const id = path.split('/').filter(Boolean).pop();
-          if (id) return id;
+          if (id) {
+            try { return decodeURIComponent(id); } catch { return id; }
+          }
         } catch { /* Fall back to the displayed name for malformed links. */ }
       }
       return authorEl.textContent?.trim() ?? null;
@@ -119,6 +133,8 @@ export function getAuthorId(el: Element, platform: Platform): string | null {
     if (authorEl?.closest('.mention-fragment, .text-fragment, [data-a-target="chat-line-message-body"], .chat-line__message-body')) return null;
     return authorEl?.getAttribute('data-a-user') || null;
   }
+  const channel = el.getAttribute('data-author-id') || authorEl?.getAttribute('data-author-id');
+  if (channel) return 'channel:' + channel;
   if (!authorEl) return null;
   return authorEl.textContent?.trim() ?? null;
 }
@@ -142,7 +158,24 @@ export function getMessageText(el: Element, platform: Platform): string {
     const body = line.querySelector('[data-a-target="chat-line-message-body"], .chat-line__message-body');
     if (body) return body.textContent?.trim() ?? '';
 
-    // 本文コンテナがない場合は、本文相当のフラグメントだけを結合する。
+    const alternate = line.querySelector('.chat-line__message--body');
+    if (alternate) return alternate.textContent?.trim() ?? '';
+    // Top-level fragments only. Preserve actual separators in the rendered text.
+    if (line.ownerDocument) {
+      const parts = Array.from(line.querySelectorAll('.text-fragment, .mention-fragment'))
+        .filter(node => !node.parentElement?.closest('.text-fragment, .mention-fragment'));
+      let result = '';
+      for (const [index, part] of parts.entries()) {
+        if (index) {
+          const gap = line.ownerDocument.createRange();
+          gap.setStartAfter(parts[index - 1]);
+          gap.setEndBefore(part);
+          if (/\s/u.test(gap.toString())) result += ' ';
+        }
+        result += part.textContent ?? '';
+      }
+      return result.trim();
+    }
     return Array.from(line.querySelectorAll('.text-fragment, .mention-fragment'))
         .map(fragment => fragment.textContent ?? '')
         .join('')

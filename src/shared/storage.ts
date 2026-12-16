@@ -15,6 +15,17 @@ export const DEFAULT_STORAGE: StorageSchema = {
   commentLockEnabled: false,
 };
 
+// Keep original spellings and unknown v1 entries intact until the user edits a list.
+export async function initializeStorage(): Promise<void> {
+  const raw = await chrome.storage.local.get(null);
+  const missing = Object.fromEntries(Object.entries(DEFAULT_STORAGE)
+    .filter(([key]) => !Object.prototype.hasOwnProperty.call(raw, key)));
+  if (!('legacyMutes' in raw) && !('autoMutes' in raw) && Array.isArray(raw.bannedIds)) {
+    missing.legacyMutes = raw.bannedIds.filter(id => typeof id === 'string');
+  }
+  if (Object.keys(missing).length) await chrome.storage.local.set(missing);
+}
+
 function cleanNgWords(words: unknown): NgWord[] {
   if (!Array.isArray(words)) return [];
   return words.flatMap((entry): NgWord[] => {

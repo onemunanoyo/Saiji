@@ -8,7 +8,7 @@ export function readable(row: Element, platform: Platform, mode: WatchMode): boo
     return !row.querySelector(':scope > #comment-container') && !!row.querySelector('#replies');
   }
   if (platform === 'twitch') {
-    return !!row.querySelector('[data-a-target="chat-line-message-body"], .chat-line__message-body, .text-fragment, .mention-fragment, img.chat-image');
+    return !!row.querySelector('[data-a-target="chat-line-message-body"], .chat-line__message-body, .chat-line__message--body, .text-fragment, .mention-fragment, img.chat-image');
   }
   if (row.matches('yt-live-chat-text-message-renderer, yt-live-chat-paid-message-renderer')) {
     return !!row.querySelector('#message');

@@ -1,5 +1,5 @@
 import { decide } from '../shared/rules';
-import { getAuthorId, getMessageText, authorBanKey } from '../shared/selectors';
+import { getAuthorId, getMessageText, authorKeys } from '../shared/selectors';
 import type { FilterState, WatchMode } from '../shared/types';
 
 const paid = 'yt-live-chat-paid-message-renderer, yt-live-chat-ticker-paid-message-item-renderer';
@@ -17,7 +17,7 @@ export function observePaidCopies(list: Element, state: FilterState, mode: Watch
       const allowed = [copy, original].every(row => {
         if (!row) return true;
         const author = getAuthorId(row, 'youtube');
-        if (author && (state.bannedUsers.has(author) || state.bannedUsers.has(authorBanKey('youtube',author)))) return false;
+        if (author && authorKeys('youtube', author, row).some(key => state.bannedUsers.has(key))) return false;
         return !decide(getMessageText(row, 'youtube'), state.ngWords, 'youtube', mode, state.preferences);
       });
       copy.toggleAttribute('data-saiji-copy', true);

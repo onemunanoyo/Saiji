@@ -6,7 +6,7 @@ import {
   addNgWord,
   removeNgWord,
   getStorage,
-  getStorageAll,
+  initializeStorage,
   setStorage,
 } from '../shared/storage';
 
@@ -26,13 +26,7 @@ async function startExpiry() {
 }
 
 chrome.runtime.onInstalled.addListener(async () => {
-  await updateStorage(async () => {
-    const existing = await getStorageAll();
-    const raw = await chrome.storage.local.get(['legacyMutes', 'autoMutes']);
-    // Older versions never recorded why an author was blocked.
-    if (!raw.legacyMutes && !raw.autoMutes) existing.legacyMutes = existing.bannedIds;
-    await chrome.storage.local.set(existing);
-  });
+  await updateStorage(initializeStorage);
   await startExpiry();
   await caches.delete('saiji-model-3530d6bb0492c4038f61092c7c2db0598747b424');
 });

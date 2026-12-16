@@ -746,6 +746,48 @@ async function runSmoke() {
   });
 }
 
+async function runIdentity() {
+  await resetStorage();
+  await setStorage({ngWords:[{word:'BAD',platform:'both'}],sessionFiltered:0,commentLockEnabled:true});
+  await withPage('https://www.twitch.tv/fixture',200,async page => {
+    await page.evaluate(() => {
+      const list = document.querySelector('#messages');
+      for (let i=0;i<3;i++) list.insertAdjacentHTML('beforeend',
+        '<div class="chat-line__message recycle" data-message-id="original'+i+'" data-a-user="user'+i+'"><span class="text-fragment">BAD</span></div>');
+      list.insertAdjacentHTML('beforeend',
+        '<div id="nested" class="chat-line__message"><span class="text-fragment"><span class="mention-fragment">B</span>A</span><span class="text-fragment">D</span></div>' +
+        '<div id="space" class="chat-line__message"><span class="text-fragment">BA</span> <span class="text-fragment">D</span></div>' +
+        '<div id="bodyonly" class="chat-line__message"><div class="chat-line__message--body">BAD</div></div>');
+    });
+    check('nested, spaced and body-only Twitch messages', !await isVisible(page,'#nested') &&
+      await isVisible(page,'#space') && !await isVisible(page,'#bodyonly'));
+    await page.evaluate(() => document.querySelectorAll('.recycle').forEach((row,i) => {
+      row.dataset.aUser='innocent';
+      row.dataset.messageId='next'+i;
+    }));
+    await sleep(180);
+    await page.evaluate(() => document.querySelectorAll('.recycle span').forEach(el => {el.textContent='hello';}));
+    await sleep(100);
+    check('staged author change never charges old text',await isVisible(page,'.recycle') &&
+      await swEval(async () => (await chrome.storage.local.get('bannedIds')).bannedIds.length === 0));
+    check('Enter blocked before parent capture',await page.evaluate(() => {
+      let sent = false;
+      document.querySelector('#composer').addEventListener('keydown',()=>{sent=true;},true);
+      document.querySelector('[data-a-target=chat-input]').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
+      return !sent;
+    }));
+  });
+  await setStorage({bannedIds:['youtube\u001f@あいう']});
+  await withPage('https://www.youtube.com/watch?v=normal',300,async page => {
+    await page.evaluate(() => {
+      document.querySelector('#contents').innerHTML = '<ytd-comment-view-model id="standalone"><a id="author-text" href="/@%E3%81%82%E3%81%84%E3%81%86">name</a><span id="content-text">hello</span></ytd-comment-view-model>';
+    });
+    check('standalone Japanese legacy handle muted',!await isVisible(page,'#standalone'));
+    await page.locator('#standalone a').evaluate(el => {el.href='/@unmuted';el.nextElementSibling.textContent='other';});
+    check('standalone unmuted visible',await isVisible(page,'#standalone'));
+  });
+}
+
 async function runSpam() {
   await resetStorage();
   const text = 'これは同じ人が続けて送る長いチャットのテストです。最後の一文字が違っても似た文になります。';
@@ -866,7 +908,7 @@ async function runVisibility() {
 const quick = process.argv.includes('--v2');
 const flowOnly = process.argv.includes('--flow');
 try {
-  if (!flowOnly) { await runVisibility(); await runPaid(); await runSpam(); }
+  if (!flowOnly) { await runVisibility(); await runPaid(); await runSpam(); await runIdentity(); }
   if (!flowOnly && !quick) await runSmoke();
   if (!quick) await runChatFlow({
     context, setStorage, check,

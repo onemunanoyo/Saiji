@@ -67,3 +67,30 @@ test('a safe intermediate row allows another hide, a stable ID prevents edit rec
     assert.equal(count(slot, 'BAD'), !id);
   }
 });
+
+test('stable live ids dedupe rebuilds and replay identity upgrades without charging twice', () => {
+  globalThis.location = new URL('https://www.twitch.tv/example');
+  const mount = createFilteredCounter();
+  const live = mount('twitch','live');
+  assert.equal(live(row('a','p1'),'same'),true);
+  assert.equal(live(row('b','p1'),'same'),false);
+  const replay = mount('twitch','archive');
+  const el = row('slot');
+  assert.equal(replay(el,'same'),true);
+  el.getAttribute = key => key === 'data-message-id' ? 'stable' : null;
+  assert.equal(replay(el,'same'),false);
+  assert.equal(replay(row('other','stable'),'same'),false);
+});
+
+test('normal comment changes on a reused row count once per ID, even across a stale SPA mount', () => {
+  globalThis.location = new URL('https://www.youtube.com/watch?v=first');
+  let id='a';
+  const el={getAttribute:key => key === 'data-comment-id' ? id : null};
+  const mount=createFilteredCounter();
+  const count=mount('youtube','normal');
+  assert.equal(count(el,'same'),true);
+  id='b';
+  assert.equal(count(el,'same'),true);
+  location.search='?v=second';
+  assert.equal(mount('youtube','normal')(el,'same'),false);
+});
