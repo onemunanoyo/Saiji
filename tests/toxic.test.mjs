@@ -32,7 +32,7 @@ test('invalid settings and incomplete or nonfinite scores are rejected', () => {
 function element(text = 'hello') {
   const styleValues = new Map();
   return {
-    tagName: 'DIV', isConnected: true, text, dataset: {},
+    tagName: 'DIV', isConnected: true, text, dataset: {}, getAttribute: () => null,
     querySelector(selector) { return selector === '#message' ? { textContent: this.text } : null; },
     style: {
       getPropertyValue: key => styleValues.get(key)?.value ?? '',

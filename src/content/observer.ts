@@ -70,7 +70,10 @@ function observeContainer(
       if (firstHide(target, snapshot)) onFiltered();
     };
     if (result.removed) count();
-    else checkToxic(target, platform, state, count);
+    else {
+      if (getMessageText(target, platform)) firstHide(target, snapshot, false);
+      checkToxic(target, platform, state, count);
+    }
     return result.removed;
   };
 
@@ -130,6 +133,11 @@ function observeContainer(
         refreshRuleDisplay(mutation.target as HTMLElement);
         continue;
       }
+      if (mutation.attributeName === 'class') {
+        // Only a transition into/out of a row or body selector affects text.
+        const classes = (mutation.oldValue || '') + ' ' + (mutation.target as Element).className;
+        if (!/(?:^|\s)(?:chat-line__message(?:-body)?|vod-message|text-fragment|mention-fragment)(?:\s|$)/.test(classes)) continue;
+      }
       const existing = containingComment(mutation.target);
       if (existing) queue(existing);
       for (const node of mutation.addedNodes) {
@@ -149,7 +157,9 @@ function observeContainer(
     subtree: true,
     characterData: true,
     attributes: true,
-    attributeFilter: ['href', 'data-a-user', 'style'],
+    attributeOldValue: platform === 'twitch',
+    attributeFilter: ['href', 'data-a-user', 'style', 'id', 'data-message-id',
+      ...(platform === 'twitch' ? ['class'] : [])],
   });
   console.info(`[Saiji] Observer マウント完了 (${platform} / ${mode})`);
 }

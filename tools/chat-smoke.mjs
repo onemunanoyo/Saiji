@@ -454,6 +454,53 @@ async function runSmoke() {
       await isVisible(page, '[data-probe=clone]') && await isVisible(page, '#site-hidden') === false);
   });
 
+  // Reused chat slots and delayed identity (#72–74, #78).
+  const stats = () => swEval(() => chrome.storage.local.get(['sessionFiltered', 'bannedIds']));
+  const resetCounts = async () => {
+    await resetStorage();
+    await setStorage({ sessionFiltered: 0, ngWords: [{ word: 'BAD', platform: 'both' }] });
+  };
+  await resetCounts();
+  await withPage('https://www.twitch.tv/fixture', 500, async page => {
+    await page.evaluate(() => document.querySelector('#messages').insertAdjacentHTML('beforeend',
+      '<div id="late" data-a-user="actor"><span>BAD</span></div>'));
+    await page.evaluate(() => { document.querySelector('#late').className = 'chat-line__message'; });
+    await page.evaluate(() => { document.querySelector('#late span').className = 'text-fragment'; });
+    await sleep(200);
+    check('late classes: NG hidden', await isVisible(page, '#late') === false);
+    for (const text of ['hi', 'BAD', 'hi', 'BAD']) {
+      await page.evaluate(text => { document.querySelector('#late span').textContent = text; }, text);
+      await sleep(150);
+    }
+    const result = await stats();
+    check('live reuse: three strikes despite identical NG text', result.sessionFiltered === 3 &&
+      result.bannedIds.includes('twitch\u001factor'), result);
+  });
+  await resetCounts();
+  await withPage('https://www.twitch.tv/videos/123', 750, async page => {
+    await page.evaluate(() => {
+      document.querySelector('#messages').innerHTML = message('slot', 'actor', 'BAD');
+      document.querySelector('[data-probe=slot]').dataset.messageId = 'a';
+    });
+    await sleep(300);
+    for (const id of ['b', 'a', 'c']) {
+      await page.evaluate(id => { document.querySelector('[data-probe=slot]').dataset.messageId = id; }, id);
+      await sleep(350);
+    }
+    const result = await stats();
+    check('VOD: ID-only changes count a, b, c exactly once', result.sessionFiltered === 3 &&
+      result.bannedIds.includes('twitch\u001factor'), result);
+  });
+  await resetCounts();
+  await withPage('https://www.twitch.tv/videos/456', 750, async page => {
+    await addTwitchMessage(page, { probe: 'late', user: 'actor', text: 'BAD' });
+    await sleep(300);
+    await page.evaluate(() => { document.querySelector('[data-probe=late]').id = 'stable'; });
+    await sendToTab('twitch.tv/videos/', { type: 'REMOUNT_OBSERVER' });
+    await sleep(800);
+    check('VOD: late ID does not recount', (await stats()).sessionFiltered === 1);
+  });
+
   // 9. Twitch: NG, reply wrapper, ban, platform filter, lock, SPA, DOM reuse.
   await resetStorage();
   await setStorage({ ngWords: [{ word: 'EPSILONWORD', platform: 'both' }] });
