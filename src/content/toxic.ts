@@ -3,8 +3,8 @@ import { matchingLabels, parseScores } from '../shared/toxic';
 import type { ToxicResponse } from '../shared/toxic';
 import type { FilterState, Message, Platform } from '../shared/types';
 
-let generation = 0;
-let seen = new WeakMap<Element, string>();
+let seen = new WeakMap<Element, { snapshot: string }>();
+let deferred = new WeakSet<HTMLElement>();
 const hidden = new Map<HTMLElement, { value: string; priority: string }>();
 
 export function restoreToxic(el: HTMLElement): void {
@@ -18,15 +18,31 @@ export function restoreToxic(el: HTMLElement): void {
 }
 
 export function invalidateToxic(): void {
-  generation++;
+  deferred = new WeakSet();
   seen = new WeakMap();
   for (const el of hidden.keys()) restoreToxic(el);
 }
 
-// Include hidden parent threads: their child comments can still have display="".
+export function refreshToxicDisplay(el: HTMLElement): void {
+  const display = hidden.get(el);
+  if (!display || !el.dataset.saijiToxic) return;
+  const value = el.style.getPropertyValue('display');
+  const priority = el.style.getPropertyPriority('display');
+  if (value === 'none' && priority === 'important') return;
+  hidden.set(el, { value, priority });
+  el.style.setProperty('display', 'none', 'important');
+}
+
+export function resumeToxic(el: HTMLElement): boolean {
+  return !el.hidden && el.style.getPropertyValue('display') !== 'none' && deferred.delete(el);
+}
+
 function isHidden(node: HTMLElement): boolean {
   for (let current: HTMLElement | null = node; current; current = current.parentElement) {
-    if (current.hidden || current.style.getPropertyValue('display') === 'none') return true;
+    if (current.hidden || current.style.getPropertyValue('display') === 'none') {
+      deferred.add(current);
+      return true;
+    }
   }
   return false;
 }
@@ -41,28 +57,35 @@ export function checkToxic(el: Element, platform: Platform, state: FilterState, 
   const snapshot = JSON.stringify([text, author]);
   const node = target as HTMLElement;
   const previous = hidden.get(node);
-  if (previous && node.dataset.saijiToxic && seen.get(target) !== snapshot) {
+  if (previous && node.dataset.saijiToxic) {
+    if (seen.get(target)?.snapshot === snapshot) {
+      refreshToxicDisplay(node);
+      return;
+    }
     restoreToxic(node);
   }
   if (isHidden(node)) return;
-  if (!text || text.length > 2000 || seen.get(target) === snapshot) return;
-  seen.set(target, snapshot);
-  const current = generation;
+  if (!text || text.length > 2000 || seen.get(target)?.snapshot === snapshot) return;
+  // Identity, not just text, distinguishes old requests after A → B → A.
+  const request = { snapshot };
+  seen.set(target, request);
+  const discard = () => {
+    if (seen.get(target) === request) seen.delete(target);
+  };
   void chrome.runtime.sendMessage({ type: 'JUDGE_TOXIC', text } satisfies Message)
       .then((response: ToxicResponse) => {
-        if (current !== generation || !state.filterEnabled || !state.toxicSettings.enabled ||
-            !target.isConnected || text !== getMessageText(target, platform) ||
-            author !== getAuthorId(target, platform)) return;
-        if (!response?.ok) { if (seen.get(target) === snapshot) seen.delete(target); return; }
+        if (seen.get(target) !== request) return;
+        if (!state.filterEnabled || !state.toxicSettings.enabled || !target.isConnected ||
+            text !== getMessageText(target, platform) || author !== getAuthorId(target, platform) ||
+            !response?.ok || isHidden(node)) return discard();
         const scores = parseScores(response.scores);
-        if (!scores) return;
+        if (!scores) return discard();
         const labels = matchingLabels(scores, state.toxicSettings);
         if (!labels.length) return;
-        if (isHidden(node)) return;
         for (const old of hidden.keys()) if (!old.isConnected) hidden.delete(old);
         hidden.set(node, { value: node.style.getPropertyValue('display'), priority: node.style.getPropertyPriority('display') });
         node.dataset.saijiToxic = labels.join(',');
         node.style.setProperty('display', 'none', 'important');
         onFiltered();
-      }).catch(() => { if (seen.get(target) === snapshot) seen.delete(target); });
+      }).catch(discard);
 }

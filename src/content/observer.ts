@@ -3,7 +3,7 @@ import { getChatContainer, getNormalCommentContainer, getAuthorId, getMessageTex
 import type { FilterState } from '../shared/types';
 import { processElement as filterElement, restoreRuleHidden, refreshRuleDisplay, hideByRule } from './filter';
 import { createFilteredCounter } from './filtered-count';
-import { checkToxic, invalidateToxic } from './toxic';
+import { checkToxic, invalidateToxic, refreshToxicDisplay, resumeToxic } from './toxic';
 
 // YouTube の非同期描画を待つ遅延（ms）
 const PROCESS_DELAY: Record<Platform, number> = {
@@ -126,6 +126,24 @@ function observeContainer(
     }
     return null;
   };
+
+  // Only watch AI visibility while inference is enabled. Resume just the
+  // subtrees that actually deferred a decision behind a hidden ancestor.
+  if (state.toxicSettings.enabled) {
+    const visibility = new MutationObserver(records => {
+      for (const record of records) {
+        const changed = record.target as HTMLElement;
+        refreshToxicDisplay(changed);
+        if (!resumeToxic(changed)) continue;
+        const row = containingComment(changed);
+        if (row) queue(row);
+        if (normal) changed.querySelectorAll(normalComments).forEach(queue);
+        else if (changed === container) Array.from(container.children).forEach(queue);
+      }
+    });
+    visibility.observe(container, { subtree: true, attributeFilter: ['style', 'hidden'] });
+    observers.push(visibility);
+  }
 
   const observer = new MutationObserver(mutations => {
     for (const mutation of mutations) {

@@ -289,3 +289,73 @@ test('platform-scoped ban keys keep legacy entries active on both services', () 
   globalThis.location = { hostname: 'youtube.com' };
   assert.equal(ruleFilter.processElement(youtube, 'youtube', legacy, () => {}).reason, 'blacklisted');
 });
+
+test('AI retries discarded results after reattachment or parent reveal (#76)', async () => {
+  for (const detached of [false, true]) {
+    content.invalidateToxic();
+    let calls = 0, counted = 0;
+    globalThis.chrome = {runtime: {sendMessage: async () => {
+      calls++;
+      return {ok: true, scores: {...zero(), threat: 1}};
+    }}};
+    const node = element(), parent = element();
+    node.parentElement = parent;
+    const run = () => content.checkToxic(node, 'youtube', state(), () => counted++);
+    run();
+    if (detached) node.isConnected = false;
+    else parent.hidden = true;
+    await tick();
+    assert.equal(counted, 0);
+    node.isConnected = true;
+    parent.hidden = false;
+    if (!detached) assert.equal(content.resumeToxic(parent), true);
+    run();
+    await tick();
+    assert.equal(calls, 2);
+    assert.equal(counted, 1);
+  }
+});
+
+test('old AI requests cannot clear or apply over a newer matching snapshot (#76)', async () => {
+  content.invalidateToxic();
+  const requests = [];
+  globalThis.chrome = {runtime: {sendMessage: () => new Promise(resolve => requests.push(resolve))}};
+  const node = element();
+  let counted = 0;
+  for (const text of ['a', 'b', 'a']) {
+    node.text = text;
+    content.checkToxic(node, 'youtube', state(), () => counted++);
+  }
+  requests[0]({ok: true, scores: {...zero(), threat: 1}});
+  requests[1]({ok: false});
+  await tick();
+  assert.equal(counted, 0);
+  requests[2]({ok: true, scores: {...zero(), threat: 1}});
+  await tick();
+  assert.equal(counted, 1);
+});
+
+test('AI re-hides site redraws once and restores the latest site style (#77)', async () => {
+  content.invalidateToxic();
+  let calls = 0, counted = 0;
+  globalThis.chrome = {runtime: {sendMessage: async () => {
+    calls++;
+    return {ok: true, scores: {...zero(), threat: 1}};
+  }}};
+  const node = element();
+  const run = () => content.checkToxic(node, 'youtube', state(), () => counted++);
+  run();
+  await tick();
+  node.style.setProperty('display', 'block');
+  run();
+  assert.equal(node.style.getPropertyValue('display'), 'none');
+  node.style.setProperty('display', 'flex', 'important');
+  content.refreshToxicDisplay(node);
+  content.refreshToxicDisplay(node);
+  await tick();
+  assert.equal(node.style.getPropertyValue('display'), 'none');
+  assert.deepEqual([calls, counted], [1, 1]);
+  content.invalidateToxic();
+  assert.equal(node.style.getPropertyValue('display'), 'flex');
+  assert.equal(node.style.getPropertyPriority('display'), 'important');
+});

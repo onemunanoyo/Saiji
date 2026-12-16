@@ -18,6 +18,8 @@ export default function ToxicOptions() {
     void getStorage('toxicSettings').then(value => { setSettings(value); setBaseline(value); });
   }, []);
 
+  useEffect(() => { setResult(null); }, [settings, thresholdDrafts, text]);
+
   function setThreshold(label: ToxicLabel, value: number | undefined) {
     const thresholds = { ...settings.thresholds };
     if (value === undefined) delete thresholds[label];
@@ -59,6 +61,7 @@ export default function ToxicOptions() {
   }
 
   async function health() {
+    setResult(null);
     setBusy(true);
     setStatus(t('ai_preparing'));
     try {
@@ -70,6 +73,7 @@ export default function ToxicOptions() {
   }
 
   async function test() {
+    setStatus('');
     setBusy(true);
     setResult(null);
     try {
@@ -125,6 +129,6 @@ export default function ToxicOptions() {
     <button disabled={busy || !text.trim()} onClick={() => void test()}>{t('ai_test')}</button>
     {result && (result.ok ? <ul>{TOXIC_LABELS.map(label => <li key={label}>
       {t(`ai_label_${label}`)}: {(result.scores[label] * 100).toFixed(1)}%
-    </li>)}</ul> : <p role="alert">{t(result.error === 'disabled' ? 'ai_test_disabled' : 'ai_unavailable')}</p>)}
+    </li>)}</ul> : <p role="alert">{t(result.error === 'disabled' ? 'ai_test_disabled' : result.error === 'idle' ? 'ai_idle' : 'ai_unavailable')}</p>)}
   </fieldset></section>;
 }
