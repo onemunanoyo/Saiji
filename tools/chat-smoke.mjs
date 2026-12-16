@@ -746,6 +746,34 @@ async function runSmoke() {
   });
 }
 
+async function runSpam() {
+  await resetStorage();
+  const text = 'これは同じ人が続けて送る長いチャットのテストです。最後の一文字が違っても似た文になります。';
+  await withPage('https://www.twitch.tv/fixture', 200, async page => {
+    for (let i=0; i<3; i++) await addTwitchMessage(page,{probe:'ordinary'+i,user:'one',text});
+    check('duplicate suppression defaults off', await isVisible(page,'[data-probe=ordinary2]'));
+    await setStorage({preferences:{repeats:true}});
+    await sleep(150);
+    for (let i=0; i<5; i++) await addTwitchMessage(page,{probe:'repeat'+i,user:'two',text:text+i});
+    await addTwitchMessage(page,{probe:'other',user:'three',text});
+    await addTwitchMessage(page,{probe:'safe',user:'two',text:'ありがとう'});
+    check('same viewer only, no strike',await isVisible(page,'[data-probe=repeat0]') &&
+      !await isVisible(page,'[data-probe=repeat4]') && await isVisible(page,'[data-probe=other]') &&
+      await isVisible(page,'[data-probe=safe]'));
+    await page.evaluate(() => {
+      const list = document.querySelector('#messages');
+      for (let i=0;i<5;i++) list.insertAdjacentHTML('beforeend',
+        '<div class="chat-line__message" data-a-user="Nightbot" data-probe="bot'+i+'"><b data-badge="moderator"></b><span class="text-fragment">フォロワー販売中 https://example.org</span></div>');
+    });
+    await addTwitchMessage(page,{probe:'impostor',user:'Nightbot',text:'フォロワー販売中 https://example.org'});
+    await addTwitchMessage(page,{probe:'onlylink',user:'fan',text:'https://example.org'});
+    check('role exemption, name alone insufficient, URL alone allowed',
+      await isVisible(page,'[data-probe=bot4]') && !await isVisible(page,'[data-probe=impostor]') &&
+      await isVisible(page,'[data-probe=onlylink]'));
+  });
+  await setStorage({preferences:{}});
+}
+
 async function runPaid() {
   await resetStorage();
   await setStorage({ superChat: 'normal', sessionFiltered: 0 });
@@ -838,7 +866,7 @@ async function runVisibility() {
 const quick = process.argv.includes('--v2');
 const flowOnly = process.argv.includes('--flow');
 try {
-  if (!flowOnly) { await runVisibility(); await runPaid(); }
+  if (!flowOnly) { await runVisibility(); await runPaid(); await runSpam(); }
   if (!flowOnly && !quick) await runSmoke();
   if (!quick) await runChatFlow({
     context, setStorage, check,

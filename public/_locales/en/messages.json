@@ -173,5 +173,11 @@
   },
   "paid_hidden": {
     "message": "Hide entirely"
+  },
+  "rule_spam": {
+    "message": "Hide known follower and viewer sales links"
+  },
+  "rule_repeats": {
+    "message": "Collapse similar long messages from the same viewer for 15 seconds in live chat"
   }
 }

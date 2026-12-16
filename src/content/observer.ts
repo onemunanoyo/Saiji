@@ -1,10 +1,11 @@
+import { createRepeats, isChannelNotice, matchesTemplate } from './spam';
 import { observePaidCopies } from './superchat';
 import { createGuard, readable } from './guard';
 import type { Platform, WatchMode } from '../shared/types';
 import { getChatContainer, getNormalCommentContainer, getAuthorId, getMessageText } from '../shared/selectors';
 import type { FilterState } from '../shared/types';
 import { pruneDetachedRows, processElement as filterElement, restoreRuleHidden, refreshRuleDisplay, hideByRule } from './filter';
-import { createFilteredCounter } from './filtered-count';
+import { createFilteredCounter, messageId } from './filtered-count';
 
 const observers: MutationObserver[] = [];
 const cleanups: Array<() => void> = [];
@@ -52,6 +53,12 @@ function observeContainer(
   cleanups.push(guard.close);
   const firstHide = firstHideFor(platform, mode);
   const snapshots = new WeakMap<Element, string>();
+  const collapsed = new WeakSet<Element>();
+  const repeats = mode === 'live' && state.preferences.repeats ? createRepeats() : null;
+  if (repeats) {
+    const timer = window.setInterval(() => repeats.prune(Date.now()), 5000);
+    cleanups.push(() => clearInterval(timer));
+  }
   let scanning = true;
   const applyRow = (target: Element) => {
     target.removeAttribute('data-saiji-copy');
@@ -59,21 +66,36 @@ function observeContainer(
       guard.hold(target);
       return false;
     }
-    const snapshot = JSON.stringify([getAuthorId(target, platform), getMessageText(target, platform)]);
-    if (snapshots.get(target) !== snapshot) {
+    const author = getAuthorId(target, platform);
+    const text = getMessageText(target, platform);
+    const snapshot = JSON.stringify([author, text, messageId(target, mode)]);
+    const changed = snapshots.get(target) !== snapshot;
+    if (changed) {
       restoreRuleHidden(target as HTMLElement);
+      collapsed.delete(target);
       snapshots.set(target, snapshot);
     }
     const result = filterElement(target, platform, state, onBan, mode, !scanning);
+    let removed = result.removed;
+    if (!removed && mode !== 'normal') {
+      const exempt = isChannelNotice(target, platform) || target.matches('yt-live-chat-paid-message-renderer');
+      const now = Date.now();
+      if (exempt) collapsed.delete(target);
+      else if (changed && !scanning && author && repeats?.repeated(author, text, now)) collapsed.add(target);
+      if (!exempt && (collapsed.has(target) || state.preferences.spam && matchesTemplate(text, now))) {
+        hideByRule(target as HTMLElement);
+        removed = true;
+      } else if (!changed) restoreRuleHidden(target as HTMLElement);
+    }
     const count = () => {
       if (firstHide(target, snapshot)) onFiltered();
     };
-    if (result.removed) count();
+    if (removed) count();
     else {
       if (getMessageText(target, platform)) firstHide(target, snapshot, false);
     }
     guard.resolve(target);
-    return result.removed;
+    return removed;
   };
 
   const apply = (element: Element) => {
@@ -157,7 +179,7 @@ function observeContainer(
     characterData: true,
     attributes: true,
     attributeOldValue: platform === 'twitch',
-    attributeFilter: ['href', 'data-a-user', 'style', 'id', 'data-message-id', 'data-timestamp-ms',
+    attributeFilter: ['href', 'data-a-user', 'style', 'id', 'data-message-id', 'data-timestamp-ms', 'author-type', 'type', 'data-badge', 'alt',
       ...(platform === 'twitch' ? ['class'] : [])],
   });
   console.info(`[Saiji] Observer マウント完了 (${platform} / ${mode})`);
