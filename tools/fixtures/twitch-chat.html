@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Saiji fixture: Twitch chat</title>
+<style>
+  body { font-family: sans-serif; margin: 0; }
+  .chat-line__message { display: block; padding: 4px; border-bottom: 1px solid #eee; }
+  .chat-scrollable-area__message-container { min-height: 120px; }
+</style>
+</head>
+<body>
+  <div class="chat-scrollable-area__message-container" id="messages"></div>
+  <div id="composer">
+    <div data-a-target="chat-input" contenteditable="true"></div>
+    <button data-a-target="chat-send-button" type="button">Send</button>
+  </div>
+  <button id="next-channel" type="button">Next channel</button>
+  <script>
+    const messages = document.querySelector('#messages');
+    const message = (probe, user, text) => `
+      <div class="chat-line__message" data-a-target="chat-line-message" data-a-user="${user}" data-probe="${probe}">
+        <span class="chat-line__message--username"><span data-a-user="${user}">${user}</span></span>
+        <span class="chat-line__message--separator">: </span>
+        <span class="chat-line__message--body"><span class="text-fragment" data-a-target="chat-message-text">${text}</span></span>
+      </div>`;
+    messages.innerHTML =
+      message('t1', 'alice', 'Twitch message with EPSILONWORD marker') +
+      message('t2', 'bob', 'A safe Twitch message');
+
+    document.querySelector('#next-channel').addEventListener('click', () => {
+      history.pushState({}, '', '/otherchannel');
+      messages.innerHTML = message('t3', 'carol', 'SPA Twitch message with SPAWORD marker');
+    });
+  </script>
+</body>
+</html>

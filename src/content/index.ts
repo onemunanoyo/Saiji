@@ -1,6 +1,6 @@
 import type { Message } from '../shared/types';
 import { getStorageAll } from '../shared/storage';
-import { detectPlatform, detectWatchMode, getAuthorId, authorBanKey } from '../shared/selectors';
+import { detectPlatform, detectWatchMode, getAuthorId, authorBanKey, getChatContainer, getNormalCommentContainer } from '../shared/selectors';
 import type { FilterState } from '../shared/types';
 import { mountObserver, dismountObserver } from './observer';
 import { mountCommentLock, dismountCommentLock } from './commentLock';
@@ -22,10 +22,12 @@ const state: FilterState = {
 let commentLockEnabled = false;
 
 function currentMode() {
+  const mode = detectWatchMode();
   const frame = platform === 'youtube'
       ? document.querySelector<HTMLIFrameElement>('iframe#chatframe')
       : null;
-  return { mode: detectWatchMode(), chatDocument: frame?.contentDocument ?? null };
+  const container = mode === 'normal' ? getNormalCommentContainer() : getChatContainer(platform);
+  return { mode, chatDocument: frame?.contentDocument ?? null, container };
 }
 
 async function init(): Promise<void> {
@@ -43,15 +45,17 @@ async function init(): Promise<void> {
 
   if (platform === 'youtube') {
     mountMuteButtons();
-    // The live-chat iframe is created after this script starts. Without this,
-    // a directly opened live page stays mounted on the normal-comment observer
-    // and never filters chat until an unrelated remount happens.
-    createModeWatcher(currentMode, mode => {
-      if (!state.filterEnabled) return;
-      console.info(`[Saiji] 監視モード変更 (${mode})`);
-      mountObserver(platform, mode, state, handleFiltered, handleBan);
-    }, 1000, initial);
   }
+
+  // YouTube creates the live-chat iframe after this script starts, and both
+  // sites replace their comment/chat container without a navigation. Without
+  // this watcher, the observer keeps watching a detached element and hides
+  // nothing until an unrelated remount happens.
+  createModeWatcher(currentMode, mode => {
+    if (!state.filterEnabled) return;
+    console.info(`[Saiji] 監視対象の変更 (${mode})`);
+    mountObserver(platform, mode, state, handleFiltered, handleBan);
+  }, 1000, initial);
 }
 
 function handleFiltered(): void {

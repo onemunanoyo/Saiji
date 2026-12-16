@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Saiji fixture: YouTube watch</title>
+<style>
+  body { font-family: sans-serif; margin: 0; }
+  ytd-comment-thread-renderer, ytd-comment-view-model { display: block; }
+  #comments { margin-top: 24px; }
+  [data-probe] { border-bottom: 1px solid #ddd; padding: 8px; }
+</style>
+</head>
+<body>
+  <ytd-watch-flexy id="watch"></ytd-watch-flexy>
+  <main>
+    <div id="player">Player</div>
+    <div id="comments"><div id="sections"><div id="contents"></div></div></div>
+    <button id="next-video" type="button">Next video</button>
+  </main>
+  <script>
+    const contents = document.querySelector('#contents');
+    const comment = (probe, author, text, nested = '') => `
+      <ytd-comment-thread-renderer data-probe="${probe}">
+        <div id="comment-container">
+          <ytd-comment-view-model id="comment">
+            <div id="body"><div id="main">
+              <div id="header"><div id="header-author"><a id="author-text" href="/@${author}">@${author}</a></div></div>
+              <div id="content-text">${text}</div>
+            </div></div>
+          </ytd-comment-view-model>
+        </div>
+        ${nested ? `<div id="replies"><ytd-comment-replies-renderer id="expanded-threads">${nested}</ytd-comment-replies-renderer></div>` : ''}
+      </ytd-comment-thread-renderer>`;
+    const reply = (probe, author, text) => `
+      <yt-sub-thread><ytd-comment-thread-renderer is-sub-thread data-probe="${probe}">
+        <div id="comment-container">
+          <ytd-comment-view-model id="comment">
+            <div id="body"><div id="main">
+              <div id="header"><div id="header-author"><a id="author-text" href="/@${author}">@${author}</a></div></div>
+              <div id="content-text">${text}</div>
+            </div></div>
+          </ytd-comment-view-model>
+        </div>
+      </ytd-comment-thread-renderer></yt-sub-thread>`;
+
+    contents.innerHTML =
+      comment('c1', 'alice', 'Top comment ALPHAWORD marker', reply('r1', 'bob', 'Reply BETAWORD marker')) +
+      comment('c2', 'carol', 'Safe comment without the terms');
+
+    // A comment that appears after the observer has mounted.
+    setTimeout(() => {
+      const holder = document.createElement('div');
+      holder.innerHTML = comment('c3', 'dave', 'Late comment GAMMAWORD marker');
+      contents.appendChild(holder.firstElementChild);
+    }, 2500);
+
+    // SPA navigation: same document, pushState + replaced comment tree.
+    document.querySelector('#next-video').addEventListener('click', () => {
+      history.pushState({}, '', '/watch?v=spa-next');
+      contents.innerHTML = comment('s1', 'erin', 'SPA comment DELTAWORD marker');
+    });
+  </script>
+</body>
+</html>

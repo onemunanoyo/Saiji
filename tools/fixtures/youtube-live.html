@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Saiji fixture: YouTube live</title>
+<style>
+  body { font-family: sans-serif; margin: 0; }
+  #chat-slot iframe { width: 420px; height: 320px; border: 0; }
+</style>
+</head>
+<body>
+  <ytd-watch-flexy id="watch"></ytd-watch-flexy>
+  <div id="chat-slot"></div>
+  <div id="comments"><div id="sections"><div id="contents"></div></div></div>
+  <script>
+    // The live-chat iframe is created after the content script starts, matching
+    // the timing that previously left the extension on the "normal" observer.
+    setTimeout(() => {
+      const frame = document.createElement('iframe');
+      frame.id = 'chatframe';
+      frame.src = 'https://www.youtube.com/live_chat?v=live';
+      document.querySelector('#chat-slot').appendChild(frame);
+    }, 1500);
+  </script>
+</body>
+</html>

@@ -9,16 +9,17 @@ async function load(path) {
 
 const { createModeWatcher } = await load('src/content/mode-watch.ts');
 
-test('remounts when the watch mode or chat document changes', t => {
+test('remounts when the watch mode, iframe document, or watched container changes', t => {
   t.mock.timers.enable({ apis: ['setInterval'] });
   let mode = 'normal';
   let chatDocument = null;
+  let container = {};
   const calls = [];
   const stop = createModeWatcher(
-      () => ({ mode, chatDocument }),
+      () => ({ mode, chatDocument, container }),
       next => calls.push(next),
       1000,
-      { mode, chatDocument },
+      { mode, chatDocument, container },
   );
 
   t.mock.timers.tick(1000);
@@ -26,6 +27,7 @@ test('remounts when the watch mode or chat document changes', t => {
 
   mode = 'archive';
   chatDocument = {};
+  container = {};
   t.mock.timers.tick(1000);
   assert.deepEqual(calls, ['archive']);
 
@@ -36,10 +38,17 @@ test('remounts when the watch mode or chat document changes', t => {
   t.mock.timers.tick(1000);
   assert.deepEqual(calls, ['archive', 'archive'], 'a replaced iframe document must remount');
 
-  stop();
-  chatDocument = {};
+  container = {};
   t.mock.timers.tick(1000);
-  assert.deepEqual(calls, ['archive', 'archive'], 'stopped watchers must not remount');
+  assert.deepEqual(calls, ['archive', 'archive', 'archive'], 'a replaced comment/chat container must remount');
+
+  t.mock.timers.tick(1000);
+  assert.deepEqual(calls, ['archive', 'archive', 'archive'], 'an unchanged container must not remount again');
+
+  stop();
+  container = {};
+  t.mock.timers.tick(1000);
+  assert.deepEqual(calls, ['archive', 'archive', 'archive'], 'stopped watchers must not remount');
 });
 
 test('the initial snapshot still detects a mode change that happens before the first tick', t => {
@@ -47,10 +56,10 @@ test('the initial snapshot still detects a mode change that happens before the f
   let mode = 'archive';
   const calls = [];
   createModeWatcher(
-      () => ({ mode, chatDocument: {} }),
+      () => ({ mode, chatDocument: {}, container: {} }),
       next => calls.push(next),
       1000,
-      { mode: 'normal', chatDocument: null },
+      { mode: 'normal', chatDocument: null, container: null },
   );
 
   t.mock.timers.tick(1000);
