@@ -39,7 +39,14 @@ export default function Options() {
   const [error,     setError]     = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => { loadAll(); }, []);
+  useEffect(() => {
+    const syncLists = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
+      if (area === 'local' && (changes.bannedIds || changes.ngWords)) void loadAll();
+    };
+    chrome.storage.onChanged.addListener(syncLists);
+    void loadAll();
+    return () => chrome.storage.onChanged.removeListener(syncLists);
+  }, []);
 
   async function loadAll() {
     const [ng, bl] = await Promise.all([

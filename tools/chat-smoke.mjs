@@ -64,6 +64,8 @@ const fulfill = (route, name) => route.fulfill({
 await context.route('**/*', route => {
   const request = route.request();
   const url = new URL(request.url());
+  // The options page and its packaged scripts are local to the extension.
+  if (url.protocol === 'chrome-extension:' && worker && url.host === new URL(worker.url()).host) return route.continue();
   const isDocument = request.resourceType() === 'document';
   if (url.hostname === 'youtube.com' || url.hostname === 'www.youtube.com') {
     if (!isDocument) return route.abort();
@@ -171,6 +173,35 @@ const addTwitchMessage = (page, { probe, user, text, wrap = false }) => page.eva
 }, { probe, user, text, wrap });
 
 async function runSmoke() {
+  // Storage changes in another tab must not require a settings reload (#50).
+  await resetStorage();
+  await withPage(new URL('/options.html', worker.url()).href, 0, async page => {
+    const draft = page.locator('input').first();
+    await draft.fill('unfinished');
+    await setStorage({ bannedIds: ['twitch\u001factor'] });
+    const tabs = page.locator('button');
+    await tabs.nth(1).filter({ hasText: '1' }).waitFor({ timeout: 3000 });
+    check('settings: list sync preserves draft', await draft.inputValue() === 'unfinished');
+    await tabs.nth(1).click();
+    const actor = page.locator('li').filter({ hasText: 'twitch: actor' });
+    check('settings: external ban appears', await actor.isVisible());
+    await setStorage({ bannedIds: [] });
+    await actor.waitFor({ state: 'detached', timeout: 3000 });
+    check('settings: external removal appears', await page.locator('li').count() === 0);
+
+    // Editing either preference invalidates the previous success message (#54).
+    await tabs.nth(2).click();
+    const save = page.locator('fieldset button').nth(2);
+    const status = page.locator('[role=status]');
+    for (const field of ['backend', 'download']) {
+      await save.click();
+      await status.filter({ hasText: /.+/ }).waitFor({ timeout: 3000 });
+      if (field === 'backend') await page.locator('select').selectOption('wasm');
+      else await page.locator('fieldset input[type=checkbox]').nth(1).click();
+      check('settings: editing ' + field + ' clears saved status', await status.textContent() === '');
+    }
+  });
+
   // 1. YouTube normal comments: NG on a top-level comment and on a reply.
   await resetStorage();
   await setStorage({ ngWords: [{ word: 'ALPHAWORD', platform: 'both' }] });
