@@ -93,6 +93,7 @@ function state(word) {
     toxicSettings: { enabled: false, thresholds: {} },
     bannedUsers: new Set(),
     violationCounter: new Map(),
+    archiveViolationIds: new Set(),
     ngWords: [{ word, platform: 'twitch' }],
   };
 }
@@ -107,4 +108,49 @@ test('Twitch: an NG word matching the body still hides the comment', () => {
   const { wrapper } = twitchMessage();
   const result = filter.processElement(wrapper, 'twitch', state('sample message'), () => {});
   assert.equal(result.removed, true);
+});
+
+test('Twitch: only numeric video routes select archive mode', t => {
+  const location = globalThis.location;
+  t.after(() => { globalThis.location = location; });
+  for (const [pathname, expected] of [
+    ['/videos/123', 'archive'], ['/videos/123/', 'archive'],
+    ['/videos/123abc', 'live'], ['/channel/videos', 'live'], ['/channel', 'live'],
+  ]) {
+    globalThis.location = { hostname: 'www.twitch.tv', pathname };
+    assert.equal(selectors.detectWatchMode(), expected, pathname);
+  }
+});
+
+test('Twitch: replayed violations count once per video and ID, distinct posts still trigger a ban', t => {
+  const location = globalThis.location;
+  t.after(() => { globalThis.location = location; });
+  globalThis.location = { hostname: 'www.twitch.tv', pathname: '/videos/123' };
+  const settings = state('sample');
+  const bans = [];
+  function post(id) {
+    const { line } = twitchMessage();
+    line.getAttribute = name => name === 'data-message-id' ? id : null;
+    assert.equal(filter.processElement(line, 'twitch', settings, key => bans.push(key)).removed, true);
+  }
+  post('a');
+  post('a');
+  post('a');
+  assert.equal(settings.violationCounter.get('user_name'), 1);
+  post('b');
+  assert.deepEqual(bans, []);
+  globalThis.location.pathname = '/videos/456';
+  post('a');
+  assert.deepEqual(bans, ['twitch\u001fuser_name']);
+});
+
+test('Twitch: live messages with reused DOM IDs still count separately', () => {
+  const settings = state('sample');
+  const bans = [];
+  for (let i = 0; i < 3; i++) {
+    const { line } = twitchMessage();
+    line.id = 'reused';
+    filter.processElement(line, 'twitch', settings, key => bans.push(key));
+  }
+  assert.deepEqual(bans, ['twitch\u001fuser_name']);
 });

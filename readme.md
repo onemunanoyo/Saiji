@@ -95,7 +95,21 @@ npm run smoke:chat    # YouTube/Twitch模擬ページでのローカルE2E（外
 npm run package:store # モデルを含まないStore用ビルドとZIPを生成
 ```
 
-`npm run smoke:chat` は `dist/` を読み込み、`tools/fixtures/` のYouTube/Twitch模擬ページに対して、コメント・返信・ライブチャット・Twitchチャット・コメントロック・フィルタ切替・SPA遷移・コンテナ差し替えを検証します。リクエストはローカルfixtureだけに返し、外部サイトへは接続しません。Playwrightのheadless shellは拡張機能を読み込めないため、フルChrome/Chromiumを `SAIJI_CHROME=/path/to/chrome npm run smoke:chat` のように指定してください（`SAIJI_HEADED=1` で画面表示）。
+### ライブ・録画のチャットを手元で再現する
+
+開発用ビルドを一時プロファイルの Chromium に読み込みます。YouTube と Twitch のページへのリクエストは Playwright がローカルの模擬 HTML で応答します。ログインや実際の配信、録画ファイルは不要です。
+
+```sh
+npx playwright install chromium --no-shell  # 初回のみ。ダウンロードに通信が必要
+npm run build                              # 拡張機能を変更したら再実行
+SAIJI_HEADED=1 npm run chat:flow           # 画面で再生
+npm run chat:flow                          # 同じシナリオを自動検証
+npm run smoke:chat                         # 通常コメント・返信・ロック・SPA遷移・監視対象の差し替えも検証
+```
+
+画面表示では YouTube ライブ → YouTube 録画 → Twitch ライブ → Twitch 録画の順に開きます。各タブを閉じると次に進みます。再生・一時停止、終了後の再生に加え、録画はスライダーでシークできます。5 秒で 30 件が同時に届きます。本文に「ネタバレ」を含む投稿と muted の投稿は消え、名前だけが「ネタバレ」の投稿は残ります。録画を巻き戻しても aki の「ここ好き」は残るのが期待動作です。
+
+再現データは [tools/chat-flow.mjs](tools/chat-flow.mjs) の `timeline` に「秒、投稿者、本文、非表示を期待するか」の順で記述します。自動検証では時点ごとに全行の表示状態を確認し、結果を `logs/chat-flow.json`（全体は `logs/chat-smoke.json`）に出力します。模擬 DOM と実サイトの構造の違いは別途確認が必要です。別のフル Chromium を使う場合は `SAIJI_CHROME=/path/to/chrome` を指定してください。
 
 GitHub Releases への公開は `v` で始まるタグを push したときに実行します。
 
