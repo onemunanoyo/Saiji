@@ -88,13 +88,13 @@ export default function ToxicOptions() {
     <p style={{ fontSize: 12 }}>{t('ai_threshold_hint')}</p>
     <label style={{ display: 'block', margin: '12px 0' }}><input type="checkbox"
       checked={settings.downloadMissingModel !== false}
-      onChange={e => setSettings({ ...settings, downloadMissingModel: e.target.checked })} />
+      onChange={e => { setSettings({ ...settings, downloadMissingModel: e.target.checked }); setStatus(''); }} />
       {t('ai_download')}
     </label>
     <p style={{ fontSize: 12 }}>{t('ai_download_hint')}</p>
     <p style={{ fontSize: 12 }}>{t('ai_lifecycle')}</p>
     <p>{t('ai_model_info')}</p>
-    <label>{t('ai_backend')} <select value={settings.backend ?? 'auto'} onChange={e => setSettings({ ...settings, backend: e.target.value as 'auto' | 'webgpu' | 'wasm' })}>
+    <label>{t('ai_backend')} <select value={settings.backend ?? 'auto'} onChange={e => { setSettings({ ...settings, backend: e.target.value as 'auto' | 'webgpu' | 'wasm' }); setStatus(''); }}>
       <option value="auto">{t('ai_backend_auto')}</option><option value="webgpu">{t('ai_backend_gpu')}</option><option value="wasm">{t('ai_backend_cpu')}</option>
     </select></label>
     <p style={{ fontSize: 12 }}>{t('ai_backend_hint')}</p>
