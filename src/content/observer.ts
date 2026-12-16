@@ -1,7 +1,7 @@
 import type { Platform, WatchMode } from '../shared/types';
 import { getChatContainer, getNormalCommentContainer, detectWatchMode, getAuthorId, getMessageText } from '../shared/selectors';
 import type { FilterState } from '../shared/types';
-import { processElement as filterElement, restoreRuleHidden } from './filter';
+import { processElement as filterElement, restoreRuleHidden, refreshRuleDisplay, hideByRule } from './filter';
 import { checkToxic, invalidateToxic } from './toxic';
 
 const RETRY_INTERVAL_MS = 1000;
@@ -73,7 +73,7 @@ function attemptMount(
   }
 
   const snapshots = new WeakMap<Element, string>();
-  const apply = (el: Element) => {
+  const applyRow = (el: Element) => {
     const target = el.matches('ytd-comment-thread-renderer') ? el.querySelector('ytd-comment-renderer') ?? el : el;
     const snapshot = JSON.stringify([getAuthorId(target, platform), getMessageText(target, platform)]);
     if (snapshots.get(target) !== snapshot) {
@@ -88,6 +88,22 @@ function attemptMount(
     };
     if (result.removed) count();
     else checkToxic(target, platform, state, count);
+    return result.removed;
+  };
+
+  const apply = (element: Element) => {
+    const lineSelector = '.chat-line__message, .vod-message';
+    if (platform !== 'twitch' || element.matches(lineSelector)) {
+      applyRow(element);
+      return;
+    }
+    // Keep the line as the counting identity even when a wrapper gains a
+    // second message. Collapse a reply wrapper only while it has one row.
+    const lines = element.querySelectorAll(lineSelector);
+    restoreRuleHidden(element as HTMLElement);
+    for (const line of lines) {
+      if (applyRow(line) && lines.length === 1) hideByRule(element as HTMLElement);
+    }
   };
 
   const normal = mode === 'normal';
@@ -129,6 +145,10 @@ function attemptMount(
 
   observer = new MutationObserver(mutations => {
     for (const mutation of mutations) {
+      if (mutation.attributeName === 'style') {
+        refreshRuleDisplay(mutation.target as HTMLElement);
+        continue;
+      }
       const existing = containingComment(mutation.target);
       if (existing) queue(existing);
       for (const node of mutation.addedNodes) {
@@ -147,7 +167,7 @@ function attemptMount(
     subtree: true,
     characterData: true,
     attributes: true,
-    attributeFilter: ['href', 'data-a-user'],
+    attributeFilter: ['href', 'data-a-user', 'style'],
   });
   console.info(`[Saiji] Observer マウント完了 (${platform} / ${mode})`);
 }

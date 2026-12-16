@@ -36,7 +36,10 @@ function blockEnter(e: Event): void {
 function removeButtonLock(): void {
   if (!lockedButton) return;
   lockedButton.removeEventListener('click', blockClick, true);
-  if (ownsDisabled) lockedButton.removeAttribute('disabled');
+  if (ownsDisabled) {
+    lockedButton.removeAttribute('disabled');
+    lockedButton.removeAttribute('data-saiji-locked');
+  }
   lockedButton = null;
   ownsDisabled = false;
 }
@@ -51,8 +54,12 @@ function applyToElements(doc: Document | null, platform: Platform): void {
     lockedButton = button;
     if (button) {
       button.addEventListener('click', blockClick, true);
-      ownsDisabled = !button.hasAttribute('disabled');
-      if (ownsDisabled) button.setAttribute('disabled', '');
+      // cloneNode carries the attribute, but not the previous listener.
+      ownsDisabled = !button.hasAttribute('disabled') || button.hasAttribute('data-saiji-locked');
+      if (ownsDisabled) {
+        button.setAttribute('data-saiji-locked', '');
+        button.setAttribute('disabled', '');
+      }
     }
   }
   if (input !== lockedInput) {
