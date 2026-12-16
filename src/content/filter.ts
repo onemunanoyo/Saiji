@@ -95,6 +95,17 @@ export function processElement(
   const snapshot = JSON.stringify([authorId, text]);
   if (authorId && countedViolations.get(el) !== snapshot) {
     countedViolations.set(el, snapshot);
+    // シークで同じ投稿が別の DOM 要素として再作成されても違反は一度だけ。
+    // 投稿 ID がなければ、同文の別投稿を区別できるよう従来の要素単位で数える。
+    if (watchMode === 'archive') {
+      const id = el.getAttribute('data-message-id') || el.id;
+      if (id) {
+        const video = platform === 'youtube' ? new URLSearchParams(location.search).get('v') : location.pathname;
+        const key = JSON.stringify([platform, video, id, authorId]);
+        if (state.archiveViolationIds.has(key)) return { removed: true, reason: 'ng_word', authorId };
+        state.archiveViolationIds.add(key);
+      }
+    }
     const count = (state.violationCounter.get(authorId) ?? 0) + 1;
     state.violationCounter.set(authorId, count);
     if (count >= VIOLATION_THRESHOLD) {

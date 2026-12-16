@@ -39,8 +39,9 @@ export function detectWatchMode(): WatchMode {
     if (chatFrame) return 'archive';
     return 'normal';
   }
-  // Twitch は常にライブ
-  if (location.hostname.includes('twitch.tv')) return 'live';
+  if (location.hostname.includes('twitch.tv')) {
+    return /^\/videos\/\d+(?:\/|$)/.test(location.pathname) ? 'archive' : 'live';
+  }
   return 'normal';
 }
 
@@ -55,6 +56,10 @@ export function getChatDocument(platform: Platform): Document | null {
 /** チャット欄コンテナを取得 */
 export function getChatContainer(platform: Platform): Element | null {
   const doc = getChatDocument(platform);
+  if (platform === 'twitch' && detectWatchMode() === 'archive') {
+    const list = doc?.querySelector('.video-chat__message-list-wrapper ul');
+    if (list) return list;
+  }
   return doc?.querySelector(SELECTORS[platform].chatContainer) ?? null;
 }
 
@@ -99,7 +104,8 @@ export function getMessageText(el: Element, platform: Platform): string {
 
   if (platform === 'twitch') {
     // 追加ノードが行本体の場合とラッパーの場合の両方を扱う。
-    const line = el.matches('.chat-line__message') ? el : el.querySelector('.chat-line__message');
+    const line = el.matches('.chat-line__message') || el.matches('.vod-message')
+      ? el : el.querySelector('.chat-line__message') ?? el.querySelector('.vod-message');
     if (!line) return '';
 
     // 行全体には投稿者名が含まれるため、本文コンテナだけを返す。

@@ -8,6 +8,7 @@
  * Set SAIJI_CHROME to a full Chrome/Chromium binary when Playwright's default
  * headless shell is used (the shell cannot load MV3 extensions).
  */
+import { runChatFlow } from './chat-flow.mjs';
 import { chromium } from 'playwright';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { isDeepStrictEqual } from 'node:util';
@@ -169,7 +170,7 @@ const addTwitchMessage = (page, { probe, user, text, wrap = false }) => page.eva
   }
 }, { probe, user, text, wrap });
 
-try {
+async function runSmoke() {
   // 1. YouTube normal comments: NG on a top-level comment and on a reply.
   await resetStorage();
   await setStorage({ ngWords: [{ word: 'ALPHAWORD', platform: 'both' }] });
@@ -492,7 +493,12 @@ try {
     });
     check('twitch lock: re-applied after input/button replacement', state.disabled === true && state.prevented === true, state);
   });
+}
 
+const flowOnly = process.argv.includes('--flow');
+try {
+  if (!flowOnly) await runSmoke();
+  await runChatFlow({ context, setStorage, check, demo: flowOnly && Boolean(process.env.SAIJI_HEADED) });
   check('no requests left the fixture origins', externalRequests.length === 0, externalRequests.slice(0, 5));
 } finally {
   await context.close();
@@ -501,7 +507,7 @@ try {
 
 const failed = checks.filter(check => !check.ok);
 await mkdir(join(root, 'logs'), { recursive: true });
-await writeFile(join(root, 'logs', 'chat-smoke.json'), JSON.stringify({ checks, failed: failed.length }, null, 2));
+await writeFile(join(root, 'logs', flowOnly ? 'chat-flow.json' : 'chat-smoke.json'), JSON.stringify({ checks, failed: failed.length }, null, 2));
 console.log(`\n${checks.length - failed.length}/${checks.length} checks passed`);
 if (failed.length) {
   console.error(`[saiji] ${failed.length} check(s) failed`);
