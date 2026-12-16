@@ -15,9 +15,12 @@ const LOCK_SELECTORS = {
 } as const;
 
 let rerenderObserver: MutationObserver | null = null;
-let lockedButton: HTMLButtonElement | null = null;
-let lockedInput: HTMLElement | null = null;
-let ownsDisabled = false;
+const lockedButtons = new Set<HTMLButtonElement>();
+const lockedInputs = new Set<HTMLElement>();
+const observeOptions: MutationObserverInit = {
+  childList: true, subtree: true, attributes: true,
+  attributeFilter: ['contenteditable', 'data-a-target', 'id'],
+};
 
 // click / Enter キーをキャプチャフェーズでキャンセル
 function blockClick(e: Event): void {
@@ -33,39 +36,41 @@ function blockEnter(e: Event): void {
   e.stopImmediatePropagation();
 }
 
-function removeButtonLock(): void {
-  if (!lockedButton) return;
-  lockedButton.removeEventListener('click', blockClick, true);
-  if (ownsDisabled) {
-    lockedButton.removeAttribute('disabled');
-    lockedButton.removeAttribute('data-saiji-locked');
+function removeButtonLock(button: HTMLButtonElement): void {
+  button.removeEventListener('click', blockClick, true);
+  if (button.hasAttribute('data-saiji-locked')) {
+    button.removeAttribute('disabled');
+    button.removeAttribute('data-saiji-locked');
   }
-  lockedButton = null;
-  ownsDisabled = false;
+  lockedButtons.delete(button);
+}
+
+function removeInputLock(input: HTMLElement): void {
+  input.removeEventListener('keydown', blockEnter, true);
+  lockedInputs.delete(input);
 }
 
 function applyToElements(doc: Document | null, platform: Platform): void {
   const sel = LOCK_SELECTORS[platform];
-  const button = doc?.querySelector<HTMLButtonElement>(sel.sendButton) ?? null;
-  const input = doc?.querySelector<HTMLElement>(sel.input) ?? null;
-
-  if (button !== lockedButton) {
-    removeButtonLock();
-    lockedButton = button;
-    if (button) {
-      button.addEventListener('click', blockClick, true);
-      // cloneNode carries the attribute, but not the previous listener.
-      ownsDisabled = !button.hasAttribute('disabled') || button.hasAttribute('data-saiji-locked');
-      if (ownsDisabled) {
-        button.setAttribute('data-saiji-locked', '');
-        button.setAttribute('disabled', '');
-      }
+  // A hidden composer can coexist with the active one during a redraw.
+  const buttons = new Set(doc?.querySelectorAll<HTMLButtonElement>(sel.sendButton));
+  const inputs = new Set(doc?.querySelectorAll<HTMLElement>(sel.input));
+  for (const button of lockedButtons) if (!buttons.has(button)) removeButtonLock(button);
+  for (const input of lockedInputs) if (!inputs.has(input)) removeInputLock(input);
+  for (const button of buttons) {
+    if (lockedButtons.has(button)) continue;
+    lockedButtons.add(button);
+    button.addEventListener('click', blockClick, true);
+    // Cloned buttons inherit the ownership marker, site-disabled ones do not.
+    if (!button.hasAttribute('disabled')) {
+      button.setAttribute('data-saiji-locked', '');
+      button.setAttribute('disabled', '');
     }
   }
-  if (input !== lockedInput) {
-    lockedInput?.removeEventListener('keydown', blockEnter, true);
-    lockedInput = input;
-    input?.addEventListener('keydown', blockEnter, true);
+  for (const input of inputs) {
+    if (lockedInputs.has(input)) continue;
+    lockedInputs.add(input);
+    input.addEventListener('keydown', blockEnter, true);
   }
 }
 
@@ -90,14 +95,14 @@ export function mountCommentLock(platform: Platform): void {
     if (next !== chatDocument) {
       chatDocument = next;
       rerenderObserver?.disconnect();
-      rerenderObserver?.observe(document, { childList: true, subtree: true });
-      if (next && next !== document) rerenderObserver?.observe(next, { childList: true, subtree: true });
+      rerenderObserver?.observe(document, observeOptions);
+      if (next && next !== document) rerenderObserver?.observe(next, observeOptions);
     }
     applyToElements(next, platform);
   }
 
   rerenderObserver = new MutationObserver(refresh);
-  rerenderObserver.observe(document, { childList: true, subtree: true });
+  rerenderObserver.observe(document, observeOptions);
   refresh();
 }
 
@@ -106,7 +111,6 @@ export function dismountCommentLock(): void {
   rerenderObserver = null;
   removeFrameListener?.();
   removeFrameListener = undefined;
-  removeButtonLock();
-  lockedInput?.removeEventListener('keydown', blockEnter, true);
-  lockedInput = null;
+  for (const button of lockedButtons) removeButtonLock(button);
+  for (const input of lockedInputs) removeInputLock(input);
 }
