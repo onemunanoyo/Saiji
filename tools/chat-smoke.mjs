@@ -257,6 +257,54 @@ async function runSmoke() {
     check('spa: new comment hidden after remount', await isVisible(page, '[data-probe="s1"]') === false);
   });
 
+  // YouTube popout chat has no parent watch page (#55).
+  await resetStorage();
+  await setStorage({ commentLockEnabled: true, ngWords: [{ word: 'LIVEWORD', platform: 'youtube_live' }] });
+  await withPage('https://www.youtube.com/live_chat?v=live', 800, async page => {
+    check('popout: NG hidden', await isVisible(page, '[data-probe=m1]') === false);
+    check('popout: safe visible', await isVisible(page, '[data-probe=m2]') === true);
+    const blocked = () => page.evaluate(() => !document.querySelector('#input').dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })));
+    check('popout: button and Enter locked', await page.locator('button').isDisabled() && await blocked());
+    await sendToTab('youtube.com/live_chat', { type: 'TOGGLE_COMMENT_LOCK', enabled: false });
+    check('popout: button and Enter restored', await page.locator('button').isEnabled() && !await blocked());
+  });
+
+  // A replay and the ordinary comment thread share the watch page (#48, #49).
+  await resetStorage();
+  await setStorage({ ngWords: [
+    { word: 'ALPHAWORD', platform: 'youtube_normal' },
+    { word: 'BETAWORD', platform: 'youtube_live' },
+    { word: 'LIVEWORD', platform: 'youtube_live' },
+    { word: 'safe', platform: 'youtube_normal' },
+  ] });
+  await withPage('https://www.youtube.com/watch?v=normal', 800, async page => {
+    await page.evaluate(() => {
+      const frame = document.createElement('iframe');
+      frame.id = 'chatframe';
+      frame.src = '/live_chat?v=live';
+      document.body.append(frame);
+    });
+    await sleep(2100);
+    check('replay: normal rule still hides parent', await isVisible(page, '[data-probe=c1]') === false);
+    check('replay: chat rule hides message', await isVisible(page, '[data-probe=m1]', '/live_chat') === false);
+    check('replay: normal rule excludes chat', await isVisible(page, '[data-probe=m2]', '/live_chat') === true);
+    await page.evaluate(() => {
+      document.querySelector('[data-probe=c1] #content-text').textContent = 'hello';
+      document.querySelectorAll('ytd-comment-view-model, body').forEach(node =>
+        node.append(document.createElement('ytd-menu-renderer')));
+    });
+    await sleep(400);
+    check('replay: live rule excludes normal reply', await isVisible(page, '[data-probe=r1]') === true);
+    check('mute: one button per comment, none outside', await page.locator('body > ytd-menu-renderer button').count() === 0 &&
+      await page.locator('ytd-comment-view-model .saiji-mute-user').count() === await page.locator('ytd-comment-view-model').count());
+    await page.locator('[data-probe=r1] .saiji-mute-user').click({ timeout: 3000 });
+    await sleep(1100);
+    check('mute: only the selected reply disappears', await isVisible(page, '[data-probe=r1]') === false &&
+      await isVisible(page, '[data-probe=c1]') === true);
+    check('mute: replay filtering survives sync', await isVisible(page, '[data-probe=m1]', '/live_chat') === false);
+  });
+
   // 6. Live chat iframe created after the content script starts.
   await resetStorage();
   await setStorage({ ngWords: [{ word: 'LIVEWORD', platform: 'both' }] });

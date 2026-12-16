@@ -28,8 +28,17 @@ export function detectPlatform(): Platform | null {
   return null;
 }
 
+function standaloneChat(): 'live' | 'archive' | null {
+  if (!location.hostname.includes('youtube.com')) return null;
+  if (/^\/live_chat\/?$/.test(location.pathname)) return 'live';
+  if (/^\/live_chat_replay\/?$/.test(location.pathname)) return 'archive';
+  return null;
+}
+
 /** ライブ配信かアーカイブか通常動画かを判定 */
 export function detectWatchMode(): WatchMode {
+  const standalone = standaloneChat();
+  if (standalone) return standalone;
   // YouTube: ytd-watch-flexy の is-live 属性で判定
   const watchFlexy = document.querySelector('ytd-watch-flexy');
   if (watchFlexy) {
@@ -47,6 +56,7 @@ export function detectWatchMode(): WatchMode {
 
 /** チャット欄が属する document を取得（YouTube は iframe 内） */
 export function getChatDocument(platform: Platform): Document | null {
+  if (platform === 'youtube' && standaloneChat()) return document;
   const iframeSel = SELECTORS[platform].iframeSelector;
   if (!iframeSel) return document;
   const iframe = document.querySelector(iframeSel) as HTMLIFrameElement | null;

@@ -1,11 +1,8 @@
 import type { Platform, WatchMode } from '../shared/types';
-import { getChatContainer, getNormalCommentContainer, detectWatchMode, getAuthorId, getMessageText } from '../shared/selectors';
+import { getChatContainer, getNormalCommentContainer, getAuthorId, getMessageText } from '../shared/selectors';
 import type { FilterState } from '../shared/types';
 import { processElement as filterElement, restoreRuleHidden } from './filter';
 import { checkToxic, invalidateToxic } from './toxic';
-
-const RETRY_INTERVAL_MS = 1000;
-const RETRY_MAX         = 20;
 
 // YouTube の非同期描画を待つ遅延（ms）
 const PROCESS_DELAY: Record<Platform, number> = {
@@ -13,7 +10,7 @@ const PROCESS_DELAY: Record<Platform, number> = {
   twitch:  0,
 };
 
-let observer: MutationObserver | null = null;
+const observers: MutationObserver[] = [];
 let mountGeneration = 0;
 const counted = new WeakMap<Element, string>();
 const normalComments = 'ytd-comment-thread-renderer, ytd-comment-renderer';
@@ -22,7 +19,7 @@ function scheduleProcess(callback: () => void, delay: number): void {
   const current = mountGeneration;
   setTimeout(() => { if (current === mountGeneration) callback(); }, delay);
 }
-let retryTimer: ReturnType<typeof setTimeout> | null = null;
+
 
 export function mountObserver(
     platform: Platform,
@@ -32,46 +29,33 @@ export function mountObserver(
     onBan: (authorId: string) => void,
 ): void {
   dismountObserver();
-  attemptMount(platform, mode, state, onFiltered, onBan, 0);
+  if (!state.filterEnabled) return;
+  // The mode watcher retries as soon as either missing container appears.
+  if (platform === 'youtube') {
+    const comments = getNormalCommentContainer();
+    if (comments) observeContainer(comments, platform, 'normal', state, onFiltered, onBan);
+  }
+  if (mode !== 'normal') {
+    const chat = getChatContainer(platform);
+    if (chat) observeContainer(chat, platform, mode, state, onFiltered, onBan);
+  }
 }
 
 export function dismountObserver(): void {
   mountGeneration++;
+  for (const observer of observers.splice(0)) observer.disconnect();
   invalidateToxic();
   restoreRuleHidden();
-  if (retryTimer !== null) {
-    clearTimeout(retryTimer);
-    retryTimer = null;
-  }
-  if (observer) {
-    observer.disconnect();
-    observer = null;
-  }
 }
 
-function attemptMount(
+function observeContainer(
+    container: Element,
     platform: Platform,
     mode: WatchMode,
     state: FilterState,
     onFiltered: () => void,
     onBan: (authorId: string) => void,
-    attempt: number,
 ): void {
-  if (!state.filterEnabled) return;
-  const container = mode === 'normal' ? getNormalCommentContainer() : getChatContainer(platform);
-
-  if (!container) {
-    if (attempt >= RETRY_MAX) {
-      console.warn(`[Saiji] コメント欄/チャット欄が見つかりませんでした (${platform} / ${mode})`);
-      return;
-    }
-    retryTimer = setTimeout(
-        () => attemptMount(platform, detectWatchMode(), state, onFiltered, onBan, attempt + 1),
-        RETRY_INTERVAL_MS,
-    );
-    return;
-  }
-
   const snapshots = new WeakMap<Element, string>();
   const apply = (el: Element) => {
     const target = el.matches('ytd-comment-thread-renderer') ? el.querySelector('ytd-comment-renderer') ?? el : el;
@@ -80,7 +64,7 @@ function attemptMount(
       restoreRuleHidden(target as HTMLElement);
       snapshots.set(target, snapshot);
     }
-    const result = filterElement(target, platform, state, onBan);
+    const result = filterElement(target, platform, state, onBan, mode);
     const count = () => {
       if (counted.get(target) === snapshot) return;
       counted.set(target, snapshot);
@@ -127,7 +111,7 @@ function attemptMount(
     return null;
   };
 
-  observer = new MutationObserver(mutations => {
+  const observer = new MutationObserver(mutations => {
     for (const mutation of mutations) {
       const existing = containingComment(mutation.target);
       if (existing) queue(existing);
@@ -142,6 +126,7 @@ function attemptMount(
       }
     }
   });
+  observers.push(observer);
   observer.observe(container, {
     childList: true,
     subtree: true,
