@@ -72,11 +72,16 @@ function handleBan(authorId: string): void {
 function mountMuteButtons(): void {
   const commentSelector = 'ytd-comment-renderer, ytd-comment-view-model';
   const menuSelector = 'ytd-menu-renderer';
-  const decorated = new WeakSet<Element>();
+  const decorated = new WeakMap<Element, HTMLButtonElement>();
 
   const decorate = (menu: Element) => {
     const comment = menu.closest(commentSelector);
-    if (!comment || decorated.has(menu)) return;
+    if (!comment) return;
+    const currentButton = decorated.get(menu);
+    for (const copy of menu.querySelectorAll(':scope > .saiji-mute-user')) {
+      if (copy !== currentButton) copy.remove();
+    }
+    if (currentButton?.parentElement === menu) return;
 
     const button = document.createElement('button');
     const label = chrome.i18n.getMessage('mute_user') || 'ユーザーをミュート';
@@ -100,7 +105,7 @@ function mountMuteButtons(): void {
       }
     });
 
-    decorated.add(menu);
+    decorated.set(menu, button);
     menu.prepend(button);
   };
 
@@ -111,6 +116,7 @@ function mountMuteButtons(): void {
   scan(document.body);
   const observer = new MutationObserver(mutations => {
     for (const mutation of mutations) {
+      if (mutation.target instanceof Element && mutation.target.matches(menuSelector)) decorate(mutation.target);
       for (const node of mutation.addedNodes) if (node instanceof Element) scan(node);
     }
   });

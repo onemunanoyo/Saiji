@@ -33,9 +33,7 @@ function isHidden(node: HTMLElement): boolean {
 
 export function checkToxic(el: Element, platform: Platform, state: FilterState, onFiltered: () => void): void {
   if (!state.filterEnabled || !state.toxicSettings.enabled) return;
-  // 通常コメントの親スレッドと子コメントを二重判定しない。
-  const target = el.tagName.toLowerCase() === 'ytd-comment-thread-renderer'
-      ? el.querySelector('ytd-comment-renderer') ?? el : el;
+  const target = el;
   const text = getMessageText(target, platform);
   const author = getAuthorId(target, platform);
   const snapshot = JSON.stringify([text, author]);

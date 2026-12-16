@@ -15,10 +15,12 @@ function twitchMessage({ body = 'sample message', username = 'user_name', bodySe
   const bodyEl = { textContent: ` ${body} ` };
   const userEl = {
     textContent: username,
+    closest: () => null,
     getAttribute: name => name === 'data-a-user' ? username : null,
   };
   const line = {
     tagName: 'DIV',
+    getAttribute: () => null,
     dataset: {},
     textContent: `${username}: ${body}`,
     matches: selector => selector === '.chat-line__message',
@@ -37,6 +39,7 @@ function twitchMessage({ body = 'sample message', username = 'user_name', bodySe
   };
   const wrapper = {
     tagName: 'DIV',
+    getAttribute: () => null,
     dataset: {},
     textContent: line.textContent,
     matches: () => false,
@@ -74,6 +77,7 @@ test('Twitch: a line with no body text yields an empty string', () => {
 test('YouTube: live and normal message selectors are unchanged', () => {
   const live = {
     tagName: 'DIV',
+    getAttribute: () => null,
     querySelector: selector => selector === '#message' ? { textContent: ' live message ' } : null,
   };
   const normal = {
@@ -192,4 +196,18 @@ test('YouTube normal: rebuilt comments count once, separate permalinks count ind
     }
     assert.equal(bans.length, ids[0] === ids[1] ? 0 : 1);
   }
+});
+
+test('muted comments without IDs leave a bounded set with no plaintext bodies (#75)', () => {
+  const settings = state('unused');
+  settings.bannedUsers.add('@muted');
+  for (let i = 0; i < 4100; i++) {
+    const { line } = twitchMessage();
+    line.tagName = 'YTD-COMMENT-RENDERER';
+    line.querySelector = selector => selector === 'a#author-text' ? { getAttribute: () => '/@muted' } :
+      selector === '#content-text' ? { textContent: 'private fixture ' + i } : null;
+    filter.processElement(line, 'youtube', settings, () => assert.fail('muted user banned again'));
+  }
+  assert.equal(settings.seenViolationKeys.size, 4096);
+  assert.ok([...settings.seenViolationKeys].every(key => !key.includes('private fixture')));
 });
