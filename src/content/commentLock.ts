@@ -74,33 +74,12 @@ function applyToElements(doc: Document | null, platform: Platform): void {
   }
 }
 
-let removeFrameListener: (() => void) | undefined;
-
 export function mountCommentLock(platform: Platform): void {
   dismountCommentLock();
 
-  let chatDocument: Document | null = null;
-  let frame: HTMLIFrameElement | null = null;
-  function refresh(): void {
-    if (platform === 'youtube') {
-      const currentFrame = document.querySelector<HTMLIFrameElement>('iframe#chatframe');
-      if (currentFrame !== frame) {
-        removeFrameListener?.();
-        frame = currentFrame;
-        frame?.addEventListener('load', refresh);
-        removeFrameListener = currentFrame ? () => currentFrame.removeEventListener('load', refresh) : undefined;
-      }
-    }
-    const next = getChatDocument(platform);
-    if (next !== chatDocument) {
-      chatDocument = next;
-      rerenderObserver?.disconnect();
-      rerenderObserver?.observe(document, observeOptions);
-      if (next && next !== document) rerenderObserver?.observe(next, observeOptions);
-    }
-    applyToElements(next, platform);
-  }
-
+  const chatDocument = getChatDocument(platform);
+  if (!chatDocument) return;
+  const refresh = () => applyToElements(chatDocument, platform);
   rerenderObserver = new MutationObserver(refresh);
   rerenderObserver.observe(document, observeOptions);
   refresh();
@@ -109,8 +88,6 @@ export function mountCommentLock(platform: Platform): void {
 export function dismountCommentLock(): void {
   rerenderObserver?.disconnect();
   rerenderObserver = null;
-  removeFrameListener?.();
-  removeFrameListener = undefined;
   for (const button of lockedButtons) removeButtonLock(button);
   for (const input of lockedInputs) removeInputLock(input);
 }

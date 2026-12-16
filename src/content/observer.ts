@@ -1,25 +1,14 @@
+import { createGuard, readable } from './guard';
 import type { Platform, WatchMode } from '../shared/types';
 import { getChatContainer, getNormalCommentContainer, getAuthorId, getMessageText } from '../shared/selectors';
 import type { FilterState } from '../shared/types';
-import { processElement as filterElement, restoreRuleHidden, refreshRuleDisplay, hideByRule } from './filter';
+import { pruneDetachedRows, processElement as filterElement, restoreRuleHidden, refreshRuleDisplay, hideByRule } from './filter';
 import { createFilteredCounter } from './filtered-count';
 
-// YouTube の非同期描画を待つ遅延（ms）
-const PROCESS_DELAY: Record<Platform, number> = {
-  youtube: 200,
-  twitch:  0,
-};
-
 const observers: MutationObserver[] = [];
-let mountGeneration = 0;
+const cleanups: Array<() => void> = [];
 const firstHideFor = createFilteredCounter();
-const normalComments = 'ytd-comment-thread-renderer, ytd-comment-renderer';
-
-function scheduleProcess(callback: () => void, delay: number): void {
-  const current = mountGeneration;
-  setTimeout(() => { if (current === mountGeneration) callback(); }, delay);
-}
-
+const normalComments = 'ytd-comment-thread-renderer, ytd-comment-renderer, ytd-comment-view-model:not(ytd-comment-thread-renderer *,ytd-comment-renderer *)';
 
 export function mountObserver(
     platform: Platform,
@@ -42,7 +31,7 @@ export function mountObserver(
 }
 
 export function dismountObserver(): void {
-  mountGeneration++;
+  for (const cleanup of cleanups.splice(0)) cleanup();
   for (const observer of observers.splice(0)) observer.disconnect();
   restoreRuleHidden();
 }
@@ -55,10 +44,16 @@ function observeContainer(
     onFiltered: () => void,
     onBan: (authorId: string) => void,
 ): void {
+  const guard = createGuard(container, mode);
+  cleanups.push(guard.close);
   const firstHide = firstHideFor(platform, mode);
   const snapshots = new WeakMap<Element, string>();
   let scanning = true;
   const applyRow = (target: Element) => {
+    if (!readable(target, platform, mode)) {
+      guard.hold(target);
+      return false;
+    }
     const snapshot = JSON.stringify([getAuthorId(target, platform), getMessageText(target, platform)]);
     if (snapshots.get(target) !== snapshot) {
       restoreRuleHidden(target as HTMLElement);
@@ -72,6 +67,7 @@ function observeContainer(
     else {
       if (getMessageText(target, platform)) firstHide(target, snapshot, false);
     }
+    guard.resolve(target);
     return result.removed;
   };
 
@@ -84,10 +80,16 @@ function observeContainer(
     // Keep the line as the counting identity even when a wrapper gains a
     // second message. Collapse a reply wrapper only while it has one row.
     const lines = element.querySelectorAll(lineSelector);
+    if (!lines.length) {
+      if (element.textContent?.trim()) guard.hold(element);
+      else guard.resolve(element);
+      return;
+    }
     restoreRuleHidden(element as HTMLElement);
     for (const line of lines) {
       if (applyRow(line) && lines.length === 1) hideByRule(element as HTMLElement);
     }
+    guard.resolve(element);
   };
 
   const normal = mode === 'normal';
@@ -95,23 +97,10 @@ function observeContainer(
     const elements = normal ? container.querySelectorAll(normalComments) : container.children;
     for (const element of Array.from(elements)) apply(element);
   };
-  // Re-evaluate restored rows before the next paint. New DOM still uses the
-  // delayed mutation queue while YouTube fills in the author and message.
   scanExisting();
   scanning = false;
-
-  const delay = normal || mode === 'archive' ? 100 : PROCESS_DELAY[platform];
   const pending = new Set<Element>();
-  const queue = (element: Element): void => {
-    if (pending.has(element)) return;
-    pending.add(element);
-    const run = () => {
-      pending.delete(element);
-      if (container.contains(element)) apply(element);
-    };
-    if (delay > 0) scheduleProcess(run, delay);
-    else run();
-  };
+  const queue = (element: Element) => pending.add(element);
 
   const containingComment = (node: Node): Element | null => {
     let element = node.nodeType === 1 ? node as Element : node.parentElement;
@@ -149,6 +138,12 @@ function observeContainer(
         } else if (element.parentElement === container) queue(element);
       }
     }
+    // Mutations run before paint. Evaluate each dirty row once in this delivery,
+    // including clones which can carry another row's permission attribute.
+    if (mutations.some(m => m.removedNodes.length)) pruneDetachedRows();
+    guard.prune();
+    for (const element of pending) if (container.contains(element)) apply(element);
+    pending.clear();
   });
   observers.push(observer);
   observer.observe(container, {

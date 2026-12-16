@@ -18,9 +18,6 @@ function restoreRuleElement(el: HTMLElement, display: { value: string; priority:
 
 export function hideByRule(el: HTMLElement): void {
   if (!hiddenByRule.has(el)) {
-    for (const [previous, display] of hiddenByRule) {
-      if (!previous.isConnected) restoreRuleElement(previous, display);
-    }
     // cloneNode copies inline styles but not the entry in hiddenByRule.
     el.dataset.saijiDisplay = el.style.getPropertyValue('display');
     el.dataset.saijiPriority = el.style.getPropertyPriority('display');
@@ -39,6 +36,10 @@ export function refreshRuleDisplay(el: HTMLElement): void {
   if (el.style.getPropertyValue('display') === 'none' && el.style.getPropertyPriority('display') === 'important') return;
   hiddenByRule.delete(el);
   hideByRule(el);
+}
+
+export function pruneDetachedRows(): void {
+  for (const [row, display] of hiddenByRule) if (!row.isConnected) restoreRuleElement(row, display);
 }
 
 export function restoreRuleHidden(element?: HTMLElement): void {

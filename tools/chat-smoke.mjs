@@ -746,10 +746,69 @@ async function runSmoke() {
   });
 }
 
+async function runVisibility() {
+  await resetStorage();
+  await setStorage({ ngWords: [{ word: 'LIVEWORD', platform: 'both' }] });
+  const page = await context.newPage();
+  try {
+    await page.addInitScript(() => {
+      window.leaked = false;
+      const sample = () => {
+        for (const el of document.querySelectorAll('[data-probe=m1], [data-probe=copy]')) {
+          if (el.checkVisibility({ checkOpacity:true, checkVisibilityCSS:true })) window.leaked = true;
+        }
+        requestAnimationFrame(sample);
+      };
+      requestAnimationFrame(sample);
+    });
+    await page.goto('https://www.youtube.com/live_chat?v=first');
+    await page.locator('[data-probe=m2][data-saiji-ready]').waitFor({timeout:5000});
+    await page.evaluate(() => {
+      const row = document.querySelector('[data-probe=m2]');
+      const clone = row.cloneNode(true);
+      clone.dataset.probe = 'copy';
+      clone.querySelector('#message').textContent = '引退しろとか言うな';
+      row.after(clone);
+      const broken = row.cloneNode(true);
+      broken.dataset.probe = 'broken';
+      broken.querySelector('#message').id = 'unknown';
+      const later = row.cloneNode(true);
+      later.dataset.probe = 'later';
+      clone.after(broken, later);
+    });
+    await sleep(80);
+    check('first paint and reused approval protected', !await page.evaluate(() => window.leaked));
+    check('incomplete message delays the following row', !await isVisible(page,'[data-probe=later]'));
+    await page.locator('.saiji-recovery').waitFor({timeout:3500});
+    check('unreadable row isolated without blocking input', !await isVisible(page,'[data-probe=broken]') &&
+      await isVisible(page,'#input') && await isVisible(page,'[data-probe=later]'));
+    await page.locator('#unknown').evaluate(el => { el.id = 'message'; });
+    await page.locator('.saiji-recovery').waitFor({state:'detached',timeout:2500});
+    check('automatic recovery', await isVisible(page,'[data-probe=broken]') && !await page.evaluate(() => window.leaked));
+    await page.evaluate(() => {
+      const batch = document.createDocumentFragment();
+      for (let i=0; i<100; i++) {
+        const el = document.querySelector('[data-probe=m2]').cloneNode(true);
+        el.dataset.probe = 'burst';
+        el.querySelector('#author-name').textContent = 'viewer' + i;
+        el.querySelector('#message').textContent = i % 2 ? 'LIVEWORD' : String(i);
+        batch.append(el);
+      }
+      document.querySelector('#items').append(batch);
+    });
+    await sleep(100);
+    const seen = await page.locator('[data-probe=burst]').evaluateAll(rows => rows.filter(el =>
+      el.checkVisibility({checkOpacity:true,checkVisibilityCSS:true})).map(el => Number(el.querySelector('#message').textContent)));
+    check('burst preserves every permitted row in order', isDeepStrictEqual(seen, Array.from({length:50},(_,i)=>i*2)));
+  } finally { await page.close(); }
+}
+
+const quick = process.argv.includes('--v2');
 const flowOnly = process.argv.includes('--flow');
 try {
-  if (!flowOnly) await runSmoke();
-  await runChatFlow({
+  if (!flowOnly) await runVisibility();
+  if (!flowOnly && !quick) await runSmoke();
+  if (!quick) await runChatFlow({
     context, setStorage, check,
     readFiltered: () => swEval(async () => (await chrome.storage.local.get('sessionFiltered')).sessionFiltered),
     demo: flowOnly && Boolean(process.env.SAIJI_HEADED),
@@ -762,7 +821,7 @@ try {
 
 const failed = checks.filter(check => !check.ok);
 await mkdir(join(root, 'logs'), { recursive: true });
-await writeFile(join(root, 'logs', flowOnly ? 'chat-flow.json' : 'chat-smoke.json'), JSON.stringify({ checks, failed: failed.length }, null, 2));
+await writeFile(join(root, 'logs', quick ? 'chat-v2.json' : flowOnly ? 'chat-flow.json' : 'chat-smoke.json'), JSON.stringify({ checks, failed: failed.length }, null, 2));
 console.log(`\n${checks.length - failed.length}/${checks.length} checks passed`);
 if (failed.length) {
   console.error(`[saiji] ${failed.length} check(s) failed`);

@@ -35,6 +35,7 @@ function currentMode() {
 
 async function init(): Promise<void> {
   const storage = await getStorageAll();
+  document.documentElement.toggleAttribute('data-saiji-off', !storage.filterEnabled);
   state.preferences = storage.preferences;
   state.ngWords       = storage.ngWords;
   state.bannedUsers   = new Set(storage.bannedIds);
@@ -52,15 +53,35 @@ async function init(): Promise<void> {
   mountObserver(platform, initial.mode, state, handleFiltered, handleBan);
   if (commentLockEnabled) mountCommentLock(platform);
 
-  if (platform === 'youtube') {
+  if (platform === 'youtube' && !isChatFrame) {
     mountMuteButtons();
   }
+
+  // Revoke cloned approvals before a replacement list can paint. The periodic
+  // watcher below also covers a root which acquires its selector later.
+  const roots = '#items, ytd-comments, #contents, .chat-scrollable-area__message-container, .video-chat__message-list-wrapper, .video-chat__message-list-wrapper ul';
+  let previous = initial;
+  const replacements = new MutationObserver(records => {
+    if (!state.filterEnabled) return;
+    if (!records.some(record => {
+      if (previous.container?.contains(record.target) || previous.normalContainer?.contains(record.target)) return false;
+      return Array.from(record.addedNodes).some(node =>
+        node instanceof Element && (node.matches(roots) || node.querySelector(roots)));
+    })) return;
+    const next = currentMode();
+    if (previous.container !== next.container || previous.normalContainer !== next.normalContainer) {
+      mountObserver(platform, next.mode, state, handleFiltered, handleBan);
+      previous = next;
+    }
+  });
+  replacements.observe(document, {subtree: true, childList: true});
 
   // YouTube creates the live-chat iframe after this script starts, and both
   // sites replace their comment/chat container without a navigation. Without
   // this watcher, the observer keeps watching a detached element and hides
   // nothing until an unrelated remount happens.
   createModeWatcher(currentMode, mode => {
+    previous = currentMode();
     if (!state.filterEnabled) return;
     console.info(`[Saiji] 監視対象の変更 (${mode})`);
     mountObserver(platform, mode, state, handleFiltered, handleBan);
@@ -131,7 +152,7 @@ function mountMuteButtons(): void {
 }
 
 chrome.runtime.onMessage.addListener((msg: Message) => {
-  if (!platform) return;
+  if (!ready) return;
   switch (msg.type) {
     case 'REMOUNT_OBSERVER': {
       const mode = detectWatchMode();
@@ -149,6 +170,7 @@ chrome.runtime.onMessage.addListener((msg: Message) => {
       break;
     case 'TOGGLE_FILTER':
       state.filterEnabled = msg.enabled;
+      document.documentElement.toggleAttribute('data-saiji-off', !msg.enabled);
       if (!msg.enabled) {
         dismountObserver();
       } else {
@@ -167,4 +189,27 @@ chrome.runtime.onMessage.addListener((msg: Message) => {
   }
 });
 
-void init();
+// Every chat iframe owns its own observer, including cross-origin embeds.
+const isChatFrame = platform === 'youtube' && /^\/live_chat(?:_replay)?\/?$/.test(location.pathname);
+let ready = false;
+
+async function start() {
+  if (isChatFrame) document.documentElement.setAttribute('data-saiji-chat', '');
+  try {
+    await init();
+    document.getElementById('saiji-startup-error')?.remove();
+    ready = true;
+  } catch {
+    if (!document.getElementById('saiji-startup-error')) {
+      const notice = document.createElement('div');
+      notice.id = 'saiji-startup-error';
+      notice.setAttribute('role', 'status');
+      notice.textContent = chrome.i18n.getMessage('guard_unavailable');
+      (getNormalCommentContainer() ?? getChatContainer(platform))?.before(notice);
+    }
+    if (chrome.runtime.id) setTimeout(start, 2000);
+  }
+}
+
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true });
+else void start();
