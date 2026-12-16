@@ -4,6 +4,7 @@ import { defaults, normalizeWord, preferences } from './rules';
 
 export const DEFAULT_STORAGE: StorageSchema = {
   preferences: defaults,
+  superChat: 'normal',
   ngWords:            [],
   bannedIds:          [],
   autoMutes: [],

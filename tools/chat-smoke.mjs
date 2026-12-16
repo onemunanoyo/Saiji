@@ -746,6 +746,38 @@ async function runSmoke() {
   });
 }
 
+async function runPaid() {
+  await resetStorage();
+  await setStorage({ superChat: 'normal', sessionFiltered: 0 });
+  await withPage('https://www.youtube.com/live_chat?v=paid', 200, async page => {
+    await page.evaluate(() => {
+      const list = document.querySelector('#items');
+      list.insertAdjacentHTML('beforeend', '<yt-live-chat-paid-message-renderer data-message-id="p1" style="display:block;background:red"><b id="author-name">fan</b><span id="purchase-amount">100</span><div id="message">cheers</div></yt-live-chat-paid-message-renderer>');
+      list.insertAdjacentHTML('beforebegin','<yt-live-chat-ticker-paid-message-item-renderer data-message-id="p1">100</yt-live-chat-ticker-paid-message-item-renderer>');
+    });
+    const row = 'yt-live-chat-paid-message-renderer';
+    const ticker = 'yt-live-chat-ticker-paid-message-item-renderer';
+    const change = async mode => {
+      await setStorage({superChat:mode});
+      await page.waitForFunction(value => document.documentElement.dataset.saijiPaid === value,mode,{timeout:2500});
+    };
+    check('paid: normal',await isVisible(page,row) && await isVisible(page,ticker));
+    await change('amount');
+    check('paid: amount only',!await isVisible(page,row+' #message') && await isVisible(page,row+' #purchase-amount'));
+    await change('plain');
+    check('paid: no highlight or ticker',await isVisible(page,row+' #message') && !await isVisible(page,ticker) &&
+      await page.locator(row).evaluate(el => getComputedStyle(el).backgroundColor === 'rgba(0, 0, 0, 0)'));
+    await change('hidden');
+    check('paid: hidden without affecting chat',!await isVisible(page,row) && !await isVisible(page,ticker) &&
+      await isVisible(page,'[data-probe=m2]'));
+    await page.locator(row+' #message').evaluate(el => { el.textContent='引退しろ'; });
+    await change('normal');
+    await sleep(200);
+    check('paid: NG persists across modes and counts once',!await isVisible(page,row) && !await isVisible(page,ticker) &&
+      await swEval(async () => (await chrome.storage.local.get('sessionFiltered')).sessionFiltered) === 1);
+  });
+}
+
 async function runVisibility() {
   await resetStorage();
   await setStorage({ ngWords: [{ word: 'LIVEWORD', platform: 'both' }] });
@@ -806,7 +838,7 @@ async function runVisibility() {
 const quick = process.argv.includes('--v2');
 const flowOnly = process.argv.includes('--flow');
 try {
-  if (!flowOnly) await runVisibility();
+  if (!flowOnly) { await runVisibility(); await runPaid(); }
   if (!flowOnly && !quick) await runSmoke();
   if (!quick) await runChatFlow({
     context, setStorage, check,

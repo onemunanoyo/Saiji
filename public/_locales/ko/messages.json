@@ -158,5 +158,20 @@
   },
   "guard_unavailable": {
     "message": "Saiji가 확인할 수 없는 댓글을 일시적으로 숨겼습니다. 확인되면 자동으로 표시합니다."
+  },
+  "paid_label": {
+    "message": "YouTube 슈퍼챗"
+  },
+  "paid_normal": {
+    "message": "기본 표시"
+  },
+  "paid_amount": {
+    "message": "이름과 금액만"
+  },
+  "paid_plain": {
+    "message": "강조 해제"
+  },
+  "paid_hidden": {
+    "message": "모두 숨기기"
   }
 }

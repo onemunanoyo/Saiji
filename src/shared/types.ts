@@ -9,6 +9,7 @@ export interface NgWord {
 
 // ── Storage ───────────────────────────────────────────────
 export interface StorageSchema {
+  superChat: import('./superchat').SuperChat;
   preferences: Preferences;
   /** 登録済み NGワード一覧 */
   ngWords: NgWord[];

@@ -158,5 +158,20 @@
   },
   "guard_unavailable": {
     "message": "Saiji has temporarily hidden comments it cannot check. Display will resume automatically."
+  },
+  "paid_label": {
+    "message": "YouTube Super Chat"
+  },
+  "paid_normal": {
+    "message": "Normal"
+  },
+  "paid_amount": {
+    "message": "Name and amount only"
+  },
+  "paid_plain": {
+    "message": "Remove highlighting"
+  },
+  "paid_hidden": {
+    "message": "Hide entirely"
   }
 }

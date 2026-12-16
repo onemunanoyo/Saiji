@@ -21,3 +21,20 @@
   padding: 8px 12px;
   font: 14px/1.5 system-ui, sans-serif;
 }
+
+/* Paid rows still go through the normal NG and author checks. */
+:root:not([data-saiji-off]) yt-live-chat-ticker-paid-message-item-renderer:not([data-saiji-ready]),
+:root:not([data-saiji-off]) [data-saiji-copy]:not([data-saiji-ready]),
+:root:not([data-saiji-off])[data-saiji-paid=hidden] :is(yt-live-chat-paid-message-renderer,yt-live-chat-ticker-paid-message-item-renderer),
+:root:not([data-saiji-off])[data-saiji-paid=amount] :is(yt-live-chat-paid-message-renderer,yt-live-chat-ticker-paid-message-item-renderer) :is(#message,#content-text,#author-photo,#sticker),
+:root:not([data-saiji-off])[data-saiji-paid=plain] :is(yt-live-chat-ticker-paid-message-item-renderer,[data-saiji-copy]) {
+  display: none !important;
+}
+:root:not([data-saiji-off])[data-saiji-paid=plain] yt-live-chat-paid-message-renderer,
+:root:not([data-saiji-off])[data-saiji-paid=plain] yt-live-chat-paid-message-renderer :is(#card,#header,#content,#message,#purchase-amount,#author-name) {
+  background: transparent !important;
+  color: inherit !important;
+  font: inherit !important;
+  box-shadow: none !important;
+  border: none !important;
+}

@@ -6,6 +6,7 @@ import { mountObserver, dismountObserver } from './observer';
 import { mountCommentLock, dismountCommentLock } from './commentLock';
 import { createModeWatcher } from './mode-watch';
 
+import { superChatMode } from '../shared/superchat';
 import { defaults, preferences } from '../shared/rules';
 
 const _platform = detectPlatform();
@@ -36,6 +37,7 @@ function currentMode() {
 async function init(): Promise<void> {
   const storage = await getStorageAll();
   document.documentElement.toggleAttribute('data-saiji-off', !storage.filterEnabled);
+  document.documentElement.dataset.saijiPaid = superChatMode(storage.superChat);
   state.preferences = storage.preferences;
   state.ngWords       = storage.ngWords;
   state.bannedUsers   = new Set(storage.bannedIds);
@@ -43,7 +45,9 @@ async function init(): Promise<void> {
   commentLockEnabled  = storage.commentLockEnabled ?? false;
 
   chrome.storage.onChanged.addListener((changes, area) => {
-    if (area !== 'local' || !changes.preferences) return;
+    if (area !== 'local') return;
+    if (changes.superChat) document.documentElement.dataset.saijiPaid = superChatMode(changes.superChat.newValue);
+    if (!changes.preferences) return;
     state.preferences = preferences(changes.preferences.newValue);
     mountObserver(platform, detectWatchMode(), state, handleFiltered, handleBan);
   });
