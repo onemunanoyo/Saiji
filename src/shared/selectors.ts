@@ -96,10 +96,10 @@ export function getAuthorId(el: Element, platform: Platform): string | null {
 
   const sel = SELECTORS[platform].authorName;
   const authorEl = el.querySelector(sel);
-  if (!authorEl) return null;
   if (platform === 'twitch') {
-    return authorEl.getAttribute('data-a-user') ?? null;
+    return authorEl?.getAttribute('data-a-user') || el.getAttribute('data-a-user') || null;
   }
+  if (!authorEl) return null;
   return authorEl.textContent?.trim() ?? null;
 }
 

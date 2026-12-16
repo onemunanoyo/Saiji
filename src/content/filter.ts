@@ -10,6 +10,8 @@ function restoreRuleElement(el: HTMLElement, display: { value: string; priority:
   if (el.style.getPropertyValue('display') === 'none' && el.style.getPropertyPriority('display') === 'important') {
     el.style.setProperty('display', display.value, display.priority);
   }
+  delete el.dataset.saijiDisplay;
+  delete el.dataset.saijiPriority;
   hiddenByRule.delete(el);
 }
 
@@ -20,6 +22,9 @@ export function hideByRule(el: HTMLElement): void {
     for (const [previous, display] of hiddenByRule) {
       if (!previous.isConnected) restoreRuleElement(previous, display);
     }
+    // cloneNode copies inline styles but not the entry in hiddenByRule.
+    el.dataset.saijiDisplay = el.style.getPropertyValue('display');
+    el.dataset.saijiPriority = el.style.getPropertyPriority('display');
     hiddenByRule.set(el, {
       value: el.style.getPropertyValue('display'),
       priority: el.style.getPropertyPriority('display'),
@@ -28,10 +33,25 @@ export function hideByRule(el: HTMLElement): void {
   el.style.setProperty('display', 'none', 'important');
 }
 
+// Reapply a rule if a site redraw replaces the inline style. Ignore our own
+// mutations, and remember the site's latest display for the eventual unlock.
+export function refreshRuleDisplay(el: HTMLElement): void {
+  if (!hiddenByRule.has(el)) return;
+  if (el.style.getPropertyValue('display') === 'none' && el.style.getPropertyPriority('display') === 'important') return;
+  hiddenByRule.delete(el);
+  hideByRule(el);
+}
+
 export function restoreRuleHidden(element?: HTMLElement): void {
   if (element) {
     const display = hiddenByRule.get(element);
     if (display) restoreRuleElement(element, display);
+    else if (element.dataset.saijiDisplay !== undefined) {
+      restoreRuleElement(element, {
+        value: element.dataset.saijiDisplay,
+        priority: element.dataset.saijiPriority ?? '',
+      });
+    }
     return;
   }
   for (const [el, display] of hiddenByRule) restoreRuleElement(el, display);

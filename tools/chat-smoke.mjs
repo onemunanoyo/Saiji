@@ -355,6 +355,46 @@ async function runSmoke() {
     check('lock: live Enter restored', unlocked?.prevented === false);
   });
 
+  // Mixed batches, cloned nodes and site redraws (#51–53, #57–58).
+  await resetStorage();
+  await setStorage({
+    ngWords: [{ word: 'EPSILONWORD', platform: 'twitch' }],
+    bannedIds: ['twitch\u001frootonly'],
+    commentLockEnabled: true,
+  });
+  await withPage('https://www.twitch.tv/fixture', 700, async page => {
+    await page.evaluate(() => {
+      const list = document.querySelector('#messages');
+      const original = list.querySelector('[data-probe=t1]');
+      const clone = original.cloneNode(true);
+      clone.dataset.probe = 'clone';
+      clone.querySelector('.text-fragment').textContent = 'hello';
+      list.append(clone);
+      original.style.removeProperty('display');
+      const row = (id, user, text) =>
+        `<div id="${id}" class="chat-line__message" data-a-user="${user}"><span class="text-fragment">${text}</span></div>`;
+      list.insertAdjacentHTML('beforeend',
+        row('rootonly', 'rootonly', 'hello') +
+        '<div>' + row('a', 'a', 'hello') + row('b', 'b', 'EPSILONWORD') + '</div>' +
+        '<div>' + row('c', 'c', 'EPSILONWORD') + row('d', 'd', 'hello') + '</div>' +
+        '<div id="site-hidden" class="chat-line__message" style="display:none!important">hidden</div>');
+      const button = document.querySelector('[data-a-target=chat-send-button]');
+      button.replaceWith(button.cloneNode(true));
+    });
+    await sleep(400);
+    check('twitch: row-only author muted', await isVisible(page, '#rootonly') === false);
+    check('twitch: mixed batch filtered independently',
+      await isVisible(page, '#a') && await isVisible(page, '#b') === false &&
+      await isVisible(page, '#c') === false && await isVisible(page, '#d'));
+    check('twitch: redraw retains hide', await isVisible(page, '[data-probe=t1]') === false);
+    check('twitch: safe clone visible', await isVisible(page, '[data-probe=clone]'));
+    await sendToTab('twitch.tv/fixture', { type: 'TOGGLE_COMMENT_LOCK', enabled: false });
+    check('twitch: cloned lock released', await page.locator('[data-a-target=chat-send-button]').isEnabled());
+    await sendToTab('twitch.tv/fixture', { type: 'TOGGLE_FILTER', enabled: false });
+    check('twitch: OFF preserves only site hiding', await isVisible(page, '[data-probe=t1]') &&
+      await isVisible(page, '[data-probe=clone]') && await isVisible(page, '#site-hidden') === false);
+  });
+
   // 9. Twitch: NG, reply wrapper, ban, platform filter, lock, SPA, DOM reuse.
   await resetStorage();
   await setStorage({ ngWords: [{ word: 'EPSILONWORD', platform: 'both' }] });
