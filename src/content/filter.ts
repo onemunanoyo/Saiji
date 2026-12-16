@@ -51,6 +51,7 @@ export function processElement(
     platform: Platform,
     state: FilterState,
     onBan: (authorId: string) => void,
+    watchMode = detectWatchMode(),
 ): FilterResult {
   if (!state.filterEnabled) {
     return { removed: false, reason: null, authorId: null };
@@ -70,7 +71,6 @@ export function processElement(
   }
 
   // ② NGワード判定（platform フィルタ + 正規化）
-  const watchMode = detectWatchMode();
   const normalizedText = normalize(text);
   const matched = state.ngWords.some(ng => {
     if (watchMode === 'normal') {

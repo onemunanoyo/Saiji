@@ -39,7 +39,7 @@ export function isToxicTarget(url?: string): boolean {
     if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
     const { hostname, pathname, searchParams } = parsed;
     if (youtubeHosts.has(hostname)) {
-      return (pathname === '/watch' && Boolean(searchParams.get('v'))) ||
+      return (['/watch', '/live_chat', '/live_chat_replay'].includes(pathname) && Boolean(searchParams.get('v'))) ||
         /^\/(?:live|shorts)\/[^/]+\/?$/.test(pathname);
     }
     if (hostname === 'player.twitch.tv') return Boolean(searchParams.get('channel') || searchParams.get('video'));

@@ -27,8 +27,9 @@ function currentMode() {
   const frame = platform === 'youtube'
       ? document.querySelector<HTMLIFrameElement>('iframe#chatframe')
       : null;
-  const container = mode === 'normal' ? getNormalCommentContainer() : getChatContainer(platform);
-  return { mode, chatDocument: frame?.contentDocument ?? null, container };
+  const normalContainer = platform === 'youtube' ? getNormalCommentContainer() : null;
+  const container = mode === 'normal' ? normalContainer : getChatContainer(platform);
+  return { mode, chatDocument: frame?.contentDocument ?? null, container, normalContainer };
 }
 
 async function init(): Promise<void> {
@@ -69,7 +70,7 @@ function handleBan(authorId: string): void {
 }
 
 function mountMuteButtons(): void {
-  const commentSelector = 'ytd-comment-renderer';
+  const commentSelector = 'ytd-comment-renderer, ytd-comment-view-model';
   const menuSelector = 'ytd-menu-renderer';
   const decorated = new WeakSet<Element>();
 

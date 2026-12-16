@@ -65,3 +65,16 @@ test('the initial snapshot still detects a mode change that happens before the f
   t.mock.timers.tick(1000);
   assert.deepEqual(calls, ['archive']);
 });
+
+test('remounts when normal comments change alongside an unchanged replay (#48)', t => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const snapshot = {mode: 'archive', chatDocument: {}, container: {}, normalContainer: null};
+  const calls = [];
+  const stop = createModeWatcher(() => ({...snapshot}), mode => calls.push(mode), 1000);
+  snapshot.normalContainer = {};
+  t.mock.timers.tick(2000);
+  snapshot.normalContainer = {};
+  t.mock.timers.tick(1000);
+  stop();
+  assert.deepEqual(calls, ['archive', 'archive']);
+});

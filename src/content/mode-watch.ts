@@ -4,6 +4,7 @@ export interface ModeSnapshot {
   mode: WatchMode;
   chatDocument: Document | null;
   container: Element | null;
+  normalContainer: Element | null;
 }
 
 /**
@@ -23,7 +24,8 @@ export function createModeWatcher(
     const next = read();
     if (next.mode === previous.mode &&
         next.chatDocument === previous.chatDocument &&
-        next.container === previous.container) return;
+        next.container === previous.container &&
+        next.normalContainer === previous.normalContainer) return;
     previous = next;
     remount(next.mode);
   }, intervalMs);
