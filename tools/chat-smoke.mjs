@@ -388,6 +388,35 @@ async function runSmoke() {
     check('live: filtering survives iframe replacement', await isVisible(page, '[data-probe="m1"]', '/live_chat') === false);
   });
 
+  // Lock every composer, including late inputs (#69).
+  await resetStorage();
+  await withPage('https://www.youtube.com/live_chat?v=test', 600, async page => {
+    await page.locator('#input').evaluate(el => el.removeAttribute('contenteditable'));
+    await sendToTab('youtube.com/live_chat', { type: 'TOGGLE_COMMENT_LOCK', enabled: true });
+    await page.locator('#input').evaluate(el => el.setAttribute('contenteditable', 'true'));
+    const send = composing => page.locator('#input').evaluate((el, isComposing) => el.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', isComposing, bubbles: true, cancelable: true })), composing);
+    check('late input: Enter blocked, IME allowed', !await send(false) && await send(true));
+    await sendToTab('youtube.com/live_chat', { type: 'TOGGLE_COMMENT_LOCK', enabled: false });
+    check('late input: unlock restores Enter', await send(false));
+  });
+  await setStorage({ commentLockEnabled: true });
+  await withPage('https://www.twitch.tv/fixture', 600, async page => {
+    await page.evaluate(() => {
+      const old = document.querySelector('#composer');
+      const active = old.cloneNode(true);
+      active.id = 'active';
+      old.hidden = true;
+      old.after(active);
+    });
+    const states = () => page.locator('[data-a-target=chat-input]').evaluateAll(inputs =>
+      inputs.map(input => [input.parentElement.querySelector('button').disabled,
+        !input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))]));
+    check('both composers locked', isDeepStrictEqual(await states(), [[true, true], [true, true]]));
+    await sendToTab('twitch.tv/fixture', { type: 'TOGGLE_COMMENT_LOCK', enabled: false });
+    check('both composers unlocked', isDeepStrictEqual(await states(), [[false, false], [false, false]]));
+  });
+
   // 8. Comment lock on the live chat input.
   await resetStorage();
   await setStorage({ commentLockEnabled: true });

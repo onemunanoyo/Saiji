@@ -44,17 +44,16 @@ test('a successful mount creates one observer and does not arm the retry interva
   };
   let button = fakeElement();
   let input = fakeElement();
-  const parent = fakeElement();
+
   let intervalCallback = null;
 
   FakeObserver.instances = [];
   globalThis.MutationObserver = FakeObserver;
   globalThis.document = {
-    querySelector(selector) {
-      if (selector === '[data-a-target="chat-send-button"]') return button;
-      if (selector === '[data-a-target="chat-input"]') return input;
-      if (selector === '.chat-input__buttons-container') return parent;
-      return null;
+    querySelectorAll(selector) {
+      if (selector === '[data-a-target="chat-send-button"]') return [button];
+      if (selector === '[data-a-target="chat-input"]') return [input];
+      return [];
     },
   };
   globalThis.setInterval = callback => { intervalCallback = callback; return 1; };
