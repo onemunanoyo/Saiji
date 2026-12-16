@@ -46,6 +46,23 @@ function normalize(str: string): string {
       .toLowerCase();
 }
 
+// YouTube can rebuild the same thread on expansion or navigation. Prefer
+// the comment permalink; without an ID, err on the side of avoiding a ban.
+function violationKey(el: Element, platform: Platform, author: string, text: string): string | null {
+  const mode = platform === 'youtube' && el.querySelector('#content-text') ? 'normal' : detectWatchMode();
+  const video = platform === 'youtube' ? new URLSearchParams(location.search).get('v') : location.pathname;
+  if (platform === 'youtube' && mode === 'normal' && el.querySelector('#content-text')) {
+    const link = el.querySelector('a[href*="lc="]')?.getAttribute('href');
+    const id = el.getAttribute('data-comment-id') ||
+      el.querySelector('[data-comment-id]')?.getAttribute('data-comment-id') ||
+      (link && new URLSearchParams(link.split('?')[1]).get('lc'));
+    return JSON.stringify([platform, mode, video, author, id || null, id ? null : text]);
+  }
+  if (mode !== 'archive') return null;
+  const id = el.getAttribute('data-message-id') || el.id;
+  return id ? JSON.stringify([platform, mode, video, author, id]) : null;
+}
+
 export function processElement(
     el: Element,
     platform: Platform,
@@ -64,7 +81,13 @@ export function processElement(
   // of silently dropping existing mutes; new entries use the scoped key.
   const banned = authorId !== null &&
     (state.bannedUsers.has(authorBanKey(platform, authorId)) || state.bannedUsers.has(authorId));
+  const snapshot = JSON.stringify([authorId, text]);
   if (banned) {
+    // Unmuting rescans existing rows. Never turn muted history into new strikes.
+    countedViolations.set(el, snapshot);
+    const key = violationKey(el, platform, authorId, text);
+    if (key) state.seenViolationKeys.add(key);
+    state.violationCounter.delete(authorId);
     hideByRule(el as HTMLElement);
     return { removed: true, reason: 'blacklisted', authorId };
   }
@@ -92,19 +115,12 @@ export function processElement(
   hideByRule(el as HTMLElement);
 
   // ③ 違反カウント更新
-  const snapshot = JSON.stringify([authorId, text]);
   if (authorId && countedViolations.get(el) !== snapshot) {
     countedViolations.set(el, snapshot);
-    // シークで同じ投稿が別の DOM 要素として再作成されても違反は一度だけ。
-    // 投稿 ID がなければ、同文の別投稿を区別できるよう従来の要素単位で数える。
-    if (watchMode === 'archive') {
-      const id = el.getAttribute('data-message-id') || el.id;
-      if (id) {
-        const video = platform === 'youtube' ? new URLSearchParams(location.search).get('v') : location.pathname;
-        const key = JSON.stringify([platform, video, id, authorId]);
-        if (state.archiveViolationIds.has(key)) return { removed: true, reason: 'ng_word', authorId };
-        state.archiveViolationIds.add(key);
-      }
+    const key = violationKey(el, platform, authorId, text);
+    if (key) {
+      if (state.seenViolationKeys.has(key)) return { removed: true, reason: 'ng_word', authorId };
+      state.seenViolationKeys.add(key);
     }
     const count = (state.violationCounter.get(authorId) ?? 0) + 1;
     state.violationCounter.set(authorId, count);

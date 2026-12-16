@@ -69,7 +69,7 @@ export interface FilterState {
   ngWords:          NgWord[];   // string[] → NgWord[]
   bannedUsers:      Set<string>;
   violationCounter: Map<string, number>;
-  archiveViolationIds: Set<string>;
+  seenViolationKeys: Set<string>;
   filterEnabled:    boolean;
   toxicSettings: ToxicSettings;
 }

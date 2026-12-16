@@ -15,7 +15,7 @@ const state: FilterState = {
   ngWords:          [],
   bannedUsers:      new Set(),
   violationCounter: new Map(),
-  archiveViolationIds: new Set(),
+  seenViolationKeys: new Set(),
   filterEnabled:    true,
   toxicSettings: structuredClone(DEFAULT_TOXIC_SETTINGS),
 };
@@ -139,7 +139,7 @@ chrome.runtime.onMessage.addListener((msg: Message) => {
       break;
     case 'RESET_COUNTER':
       state.violationCounter.clear();
-      state.archiveViolationIds.clear();
+      state.seenViolationKeys.clear();
       break;
     case 'TOGGLE_FILTER':
       state.filterEnabled = msg.enabled;
