@@ -94,13 +94,13 @@ function markup(youtube, archive) {
     <button>再生</button> <input type="range" min="0"> <output></output>${list}`;
 }
 
-export async function runChatFlow({ context, setStorage, check, demo }) {
+export async function runChatFlow({ context, setStorage, check, readFiltered, demo }) {
   for (const [platform, mode, url] of scenarios) {
     const youtube = platform === 'youtube';
     const archive = mode === 'archive';
     const label = platform + ' / ' + mode;
     await setStorage({
-      filterEnabled: true, commentLockEnabled: false,
+      filterEnabled: true, commentLockEnabled: false, sessionFiltered: 0,
       ngWords: [{ word: 'ネタバレ', platform: youtube ? 'youtube_live' : 'twitch' }],
       bannedIds: [platform + '\u001fmuted'],
     });
@@ -147,10 +147,31 @@ export async function runChatFlow({ context, setStorage, check, demo }) {
       await verify(time, 't=' + time);
     }
     if (archive) {
+      const hidden = timeline.filter(entry => entry[3]).length;
+      const verifyCount = async (step, expected) => {
+        // COUNT_FILTERED writes are serialized by the background worker.
+        let actual = await readFiltered();
+        for (let i = 0; actual < expected && i < 50; i++) {
+          await page.waitForTimeout(50);
+          actual = await readFiltered();
+        }
+        check(label + ' ' + step, actual === expected, { expected, actual });
+      };
+      await verifyCount('initial count', hidden);
       for (const time of [1, 8, 4]) {
         await frame.locator('input').fill(String(time));
         await verify(time, 'seek=' + time);
       }
+      // A fresh ID with the same author and body must count after the replay.
+      // Waiting for this last write also drains prior notifications from seeks.
+      await frame.evaluate(() => {
+        const row = document.querySelector('[data-index="1"]').cloneNode(true);
+        row.id = 'another-post';
+        row.removeAttribute('style');
+        document.querySelector('#items, #messages').append(row);
+      });
+      await frame.waitForFunction(() => !document.querySelector('#another-post').checkVisibility(), null, { timeout: 3500 });
+      await verifyCount('seeks plus one distinct post', hidden + 1);
     }
     await page.close();
   }
