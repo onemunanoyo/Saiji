@@ -59,8 +59,7 @@ function observeContainer(
 ): void {
   const firstHide = firstHideFor(platform, mode);
   const snapshots = new WeakMap<Element, string>();
-  const applyRow = (el: Element) => {
-    const target = el.matches('ytd-comment-thread-renderer') ? el.querySelector('ytd-comment-renderer') ?? el : el;
+  const applyRow = (target: Element) => {
     const snapshot = JSON.stringify([getAuthorId(target, platform), getMessageText(target, platform)]);
     if (snapshots.get(target) !== snapshot) {
       restoreRuleHidden(target as HTMLElement);
@@ -93,13 +92,11 @@ function observeContainer(
   const normal = mode === 'normal';
   const scanExisting = () => {
     const elements = normal ? container.querySelectorAll(normalComments) : container.children;
-    for (const element of Array.from(elements)) {
-      if (normal && element.matches('ytd-comment-thread-renderer') && element.querySelector('ytd-comment-renderer')) continue;
-      apply(element);
-    }
+    for (const element of Array.from(elements)) apply(element);
   };
-  if (mode === 'live') scanExisting();
-  else scheduleProcess(scanExisting, 500);
+  // Re-evaluate restored rows before the next paint. New DOM still uses the
+  // delayed mutation queue while YouTube fills in the author and message.
+  scanExisting();
 
   const delay = normal || mode === 'archive' ? 100 : PROCESS_DELAY[platform];
   const pending = new Set<Element>();

@@ -275,8 +275,9 @@ test('platform-scoped ban keys keep legacy entries active on both services', () 
   const youtubeQuery = youtube.querySelector.bind(youtube);
   youtube.querySelector = selector => selector === '#author-name' ? { textContent: 'alice' } : youtubeQuery(selector);
   const twitch = comment('hello');
+  twitch.getAttribute = () => null;
   const twitchQuery = twitch.querySelector.bind(twitch);
-  twitch.querySelector = selector => selector === '[data-a-user]' ? { getAttribute: () => 'alice' } : twitchQuery(selector);
+  twitch.querySelector = selector => selector === '[data-a-user]' ? { closest: () => null, getAttribute: () => 'alice' } : twitchQuery(selector);
 
   globalThis.location = { hostname: 'youtube.com' };
   const scoped = { ...state(), bannedUsers: new Set(['youtube\u001falice']) };

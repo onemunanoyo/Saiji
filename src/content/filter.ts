@@ -1,5 +1,5 @@
 import type { FilterResult, FilterState, Platform } from '../shared/types';
-import { getAuthorId, getMessageText, detectWatchMode, authorBanKey } from '../shared/selectors';
+import { commentPart, getAuthorId, getMessageText, detectWatchMode, authorBanKey } from '../shared/selectors';
 
 import { restoreToxic } from './toxic';
 
@@ -66,17 +66,33 @@ function normalize(str: string): string {
       .toLowerCase();
 }
 
+// Retain a fixed-size fingerprint, never a copy of the comment in the
+// cross-element set. A collision can only suppress an extra strike.
+function fingerprint(text: string): string {
+  let hash = 2166136261;
+  for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 16777619);
+  return text.length + ':' + (hash >>> 0);
+}
+
+function rememberViolation(state: FilterState, key: string): boolean {
+  // RESET_COUNTER clears the set every 15 minutes. Do not evict older keys
+  // and then count their replays as fresh violations during that window.
+  if (state.seenViolationKeys.has(key) || state.seenViolationKeys.size >= 4096) return false;
+  state.seenViolationKeys.add(key);
+  return true;
+}
+
 // YouTube can rebuild the same thread on expansion or navigation. Prefer
 // the comment permalink; without an ID, err on the side of avoiding a ban.
 function violationKey(el: Element, platform: Platform, author: string, text: string): string | null {
   const mode = platform === 'youtube' && el.querySelector('#content-text') ? 'normal' : detectWatchMode();
   const video = platform === 'youtube' ? new URLSearchParams(location.search).get('v') : location.pathname;
   if (platform === 'youtube' && mode === 'normal' && el.querySelector('#content-text')) {
-    const link = el.querySelector('a[href*="lc="]')?.getAttribute('href');
+    const link = commentPart(el, 'a[href*="lc="]')?.getAttribute('href');
     const id = el.getAttribute('data-comment-id') ||
-      el.querySelector('[data-comment-id]')?.getAttribute('data-comment-id') ||
+      commentPart(el, '[data-comment-id]')?.getAttribute('data-comment-id') ||
       (link && new URLSearchParams(link.split('?')[1]).get('lc'));
-    return JSON.stringify([platform, mode, video, author, id || null, id ? null : text]);
+    return JSON.stringify([platform, mode, video, author, id || null, id ? null : fingerprint(text)]);
   }
   if (mode !== 'archive') return null;
   const id = el.getAttribute('data-message-id') || el.id;
@@ -107,7 +123,7 @@ export function processElement(
     // Unmuting rescans existing rows. Never turn muted history into new strikes.
     countedViolations.set(el, snapshot);
     const key = violationKey(el, platform, authorId, text);
-    if (key) state.seenViolationKeys.add(key);
+    if (key) rememberViolation(state, key);
     state.violationCounter.delete(authorId);
     hideByRule(el as HTMLElement);
     return { removed: true, reason: 'blacklisted', authorId };
@@ -138,10 +154,7 @@ export function processElement(
   if (authorId && countedViolations.get(el) !== snapshot) {
     countedViolations.set(el, snapshot);
     const key = violationKey(el, platform, authorId, text);
-    if (key) {
-      if (state.seenViolationKeys.has(key)) return { removed: true, reason: 'ng_word', authorId };
-      state.seenViolationKeys.add(key);
-    }
+    if (key && !rememberViolation(state, key)) return { removed: true, reason: 'ng_word', authorId };
     const count = (state.violationCounter.get(authorId) ?? 0) + 1;
     state.violationCounter.set(authorId, count);
     if (count >= VIOLATION_THRESHOLD) {

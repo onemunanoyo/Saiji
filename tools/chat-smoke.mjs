@@ -217,6 +217,65 @@ async function runSmoke() {
     check('youtube reply: matching reply hidden', await isVisible(page, '[data-probe="r1"]') === false);
   });
 
+  // Author and thread boundaries (#65–68, #70–71).
+  await resetStorage();
+  await setStorage({ ngWords: [{ word: 'BAD', platform: 'both' }] });
+  await withPage('https://www.twitch.tv/fixture', 500, async page => {
+    await page.evaluate(() => {
+      for (let i = 0; i < 3; i++) document.querySelector('#messages').insertAdjacentHTML('beforeend',
+        '<div class="chat-line__message" data-a-user="alice"><span class="mention-fragment" data-a-user="bob">@bob</span><span class="text-fragment">BAD' + i + '</span></div>');
+    });
+    await sleep(500);
+    const ids = await swEval(async () => (await chrome.storage.local.get('bannedIds')).bannedIds);
+    check('mention: only the writer is banned', isDeepStrictEqual(ids, ['twitch\u001falice']), ids);
+  });
+  await setStorage({ bannedIds: [], ngWords: [{ word: 'ALPHAWORD', platform: 'both' }] });
+  await withPage('https://www.youtube.com/watch?v=normal', 800, async page => {
+    await page.evaluate(() => {
+      const sample = () => {
+        if (document.querySelector('[data-probe=c1]').checkVisibility()) window.exposed = true;
+        window.sampleFrame = requestAnimationFrame(sample);
+      };
+      sample();
+    });
+    await setStorage({ ngWords: ['ALPHAWORD', 'unrelated'].map(word => ({ word, platform: 'both' })) });
+    await sleep(700);
+    check('rescan: hidden parent never painted', await page.evaluate(() => {
+      cancelAnimationFrame(window.sampleFrame);
+      return !window.exposed;
+    }));
+    await page.evaluate(() => document.querySelector('[data-probe=c2] ytd-comment-view-model')
+      .append(document.createElement('ytd-menu-renderer')));
+    const menu = page.locator('[data-probe=c2] ytd-menu-renderer');
+    await menu.evaluate(node => node.replaceWith(node.cloneNode(true)));
+    check('menu: clone has one button', await menu.locator('button').count() === 1);
+    await menu.evaluate(node => node.replaceChildren(document.createElement('span')));
+    await menu.locator('.saiji-mute-user').click({ timeout: 3000 });
+    await sleep(400);
+    await page.evaluate(() => { document.querySelector('[data-probe=c2] #author-text').href = '/@carol/?feature=shared#tab'; });
+    await sleep(300);
+    check('menu: mute survives author URL suffix', await isVisible(page, '[data-probe=c2]') === false);
+    for (const suffix of ['A', 'B', 'C']) {
+      await page.evaluate(suffix => {
+        document.querySelector('#contents').innerHTML = comment('mix', 'alice', 'ALPHAWORD',
+          '<a href="/watch?v=normal&lc=reply-' + suffix + '"></a>' +
+          '<ytd-comment-renderer><a id="author-text" href="/@bob">bob</a><span id="content-text">hi</span></ytd-comment-renderer>');
+      }, suffix);
+      await sleep(300);
+      check('mixed renderers: parent filtered ' + suffix, await isVisible(page, '[data-probe=mix]') === false);
+    }
+    const ids = await swEval(async () => (await chrome.storage.local.get('bannedIds')).bannedIds);
+    check('reply links do not ban parent', isDeepStrictEqual(ids, ['youtube\u001f@carol']), ids);
+    await page.evaluate(() => {
+      document.querySelector('#contents').innerHTML = comment('deleted', 'alice', 'hello',
+        reply('bad', 'bob', 'ALPHAWORD') + reply('ok', 'dave', 'hello'));
+      document.querySelector('#comment-container').remove();
+    });
+    await sleep(350);
+    check('missing parent: only matching reply hidden', await isVisible(page, '[data-probe=bad]') === false &&
+      await isVisible(page, '[data-probe=ok]') === true);
+  });
+
   // 2. Platform-specific NG words.
   await resetStorage();
   await setStorage({ ngWords: [{ word: 'ALPHAWORD', platform: 'youtube_live' }] });

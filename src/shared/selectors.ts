@@ -77,18 +77,31 @@ export function authorBanKey(platform: Platform, authorId: string): string {
   return `${platform}\u001f${authorId}`;
 }
 
+// A thread also contains other comments. Never borrow metadata from a reply,
+// including links directly inside #replies before its renderer is mounted.
+export function commentPart(el: Element, selector: string): Element | null {
+  if (el.tagName !== 'YTD-COMMENT-THREAD-RENDERER') return el.querySelector(selector);
+  for (const part of el.querySelectorAll(selector)) {
+    const owner = part.closest('ytd-comment-thread-renderer, ytd-comment-renderer, #replies, ytd-comment-replies-renderer');
+    if (owner === el) return part;
+  }
+  return null;
+}
+
 /** コメント要素からユーザー識別子を取得 */
 export function getAuthorId(el: Element, platform: Platform): string | null {
   if (platform === 'youtube') {
     const isNormal = el.tagName.toLowerCase() === 'ytd-comment-renderer' || el.tagName.toLowerCase() === 'ytd-comment-thread-renderer' || el.querySelector('a#author-text');
     if (isNormal) {
-      const authorEl = el.querySelector('a#author-text');
+      const authorEl = commentPart(el, 'a#author-text');
       if (!authorEl) return null;
       const href = authorEl.getAttribute('href');
       if (href) {
-        const parts = href.split('/');
-        const lastPart = parts[parts.length - 1];
-        if (lastPart) return lastPart;
+        try {
+          const path = new URL(href, 'https://www.youtube.com').pathname;
+          const id = path.split('/').filter(Boolean).pop();
+          if (id) return id;
+        } catch { /* Fall back to the displayed name for malformed links. */ }
       }
       return authorEl.textContent?.trim() ?? null;
     }
@@ -97,7 +110,12 @@ export function getAuthorId(el: Element, platform: Platform): string | null {
   const sel = SELECTORS[platform].authorName;
   const authorEl = el.querySelector(sel);
   if (platform === 'twitch') {
-    return authorEl?.getAttribute('data-a-user') || el.getAttribute('data-a-user') || null;
+    const direct = el.getAttribute('data-a-user');
+    if (direct) return direct;
+    const name = el.querySelector('.chat-line__message--username [data-a-user], [data-a-target="chat-message-username"][data-a-user]');
+    if (name) return name.getAttribute('data-a-user');
+    if (authorEl?.closest('.mention-fragment, .text-fragment, [data-a-target="chat-line-message-body"], .chat-line__message-body')) return null;
+    return authorEl?.getAttribute('data-a-user') || null;
   }
   if (!authorEl) return null;
   return authorEl.textContent?.trim() ?? null;
@@ -108,7 +126,7 @@ export function getMessageText(el: Element, platform: Platform): string {
   if (platform === 'youtube') {
     const isNormal = el.tagName.toLowerCase() === 'ytd-comment-renderer' || el.tagName.toLowerCase() === 'ytd-comment-thread-renderer' || el.querySelector('#content-text');
     if (isNormal) {
-      return el.querySelector('#content-text')?.textContent?.trim() ?? '';
+      return commentPart(el, '#content-text')?.textContent?.trim() ?? '';
     }
   }
 
