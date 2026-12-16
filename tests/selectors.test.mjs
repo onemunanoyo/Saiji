@@ -133,17 +133,20 @@ test('Twitch: replayed violations count once per video and ID, distinct posts st
   const bans = [];
   function post(id) {
     const { line } = twitchMessage();
-    line.getAttribute = name => name === 'data-message-id' ? id : null;
+    line.getAttribute = name => name === 'data-message-id' ? id : name === 'data-timestamp-ms' ? '1000' : null;
     assert.equal(filter.processElement(line, 'twitch', settings, key => bans.push(key)).removed, true);
   }
   post('a');
   post('a');
   post('a');
-  assert.equal(settings.violationCounter.get('user_name'), 1);
+  assert.equal([...settings.violationCounter.values()][0].length, 1);
   post('b');
   assert.deepEqual(bans, []);
   globalThis.location.pathname = '/videos/456';
   post('a');
+  assert.deepEqual(bans, []);
+  post('b');
+  post('c');
   assert.deepEqual(bans, ['twitch\u001fuser_name']);
 });
 
@@ -184,7 +187,7 @@ test('YouTube normal: rebuilt comments count once, separate permalinks count ind
     for (const id of ids) {
       const { line } = twitchMessage();
       line.tagName = 'YTD-COMMENT-RENDERER';
-      line.getAttribute = () => null;
+      line.getAttribute = key => key === 'data-timestamp-ms' ? '1000' : null;
       line.querySelector = sel => {
         if (sel === 'a#author-text') return {getAttribute: () => '/@alice'};
         if (sel === '#content-text') return {textContent: 'sample'};
@@ -209,4 +212,28 @@ test('muted comments without IDs leave a bounded set with no plaintext bodies (#
   }
   assert.equal(settings.seenViolationKeys.size, 4096);
   assert.ok([...settings.seenViolationKeys].every(key => !key.includes('private fixture')));
+});
+
+test('sliding 15 minute window, boundary and reset after third strike', () => {
+  const times = new Map();
+  const hit = time => filter.strike(times, 'author', time);
+  assert.equal(hit(0), false);
+  assert.equal(hit(890000), false);
+  assert.equal(hit(900000), false);
+  assert.equal(hit(900001), true);
+  assert.equal(hit(900002), false);
+});
+
+test('rescans and preferences never turn old posts into a ban', () => {
+  const settings = state('sample');
+  const fail = () => assert.fail('unexpected ban');
+  for (let i = 0; i < 3; i++) {
+    const { line } = twitchMessage();
+    filter.processElement(line,'twitch',settings,fail,'live',false);
+    filter.processElement(line,'twitch',settings,fail,'live');
+    settings.preferences = { orders: true };
+    filter.processElement(twitchMessage({body:'早くしろ'}).line,'twitch',settings,fail,'live');
+    filter.processElement(twitchMessage().line,'twitch',settings,fail,'archive');
+  }
+  assert.equal(settings.violationCounter.size,0);
 });

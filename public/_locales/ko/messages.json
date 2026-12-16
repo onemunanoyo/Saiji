@@ -146,5 +146,14 @@
   },
   "rule_looseSpacing": {
     "message": "개인 필터에서 공백, 별표 및 가운뎃점 무시"
+  },
+  "mute_until": {
+    "message": "자동 차단 만료"
+  },
+  "mute_manual": {
+    "message": "수동"
+  },
+  "mute_old": {
+    "message": "이전 버전에서 가져옴"
   }
 }

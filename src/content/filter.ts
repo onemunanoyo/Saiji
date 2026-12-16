@@ -56,7 +56,37 @@ export function restoreRuleHidden(element?: HTMLElement): void {
   for (const [el, display] of hiddenByRule) restoreRuleElement(el, display);
 }
 
-const VIOLATION_THRESHOLD = 3;
+const WINDOW = 15 * 60_000;
+
+export function strike(times: Map<string, number[]>, author: string, now: number): boolean {
+  // A backward seek starts a fresh time window. Recording IDs still dedupe repeats.
+  const recent = (times.get(author) ?? []).filter(t => t <= now && now - t < WINDOW);
+  if (recent.length >= 2) {
+    times.delete(author);
+    return true;
+  }
+  if (times.size >= 4096 && !times.has(author)) {
+    for (const [key, list] of times) if (now - list[list.length - 1] >= WINDOW) times.delete(key);
+    if (times.size >= 4096) return false;
+  }
+  times.set(author, [...recent, now]);
+  return false;
+}
+
+function eventTime(row: Element, mode: string): number | null {
+  const timestamp = row.getAttribute('data-timestamp-ms');
+  if (timestamp && /^\d{1,15}$/.test(timestamp)) return Number(timestamp);
+  if (mode === 'live') return Date.now();
+  const iso = row.querySelector('time[datetime]')?.getAttribute('datetime');
+  if (iso && Number.isFinite(Date.parse(iso))) return Date.parse(iso);
+  if (mode === 'archive') {
+    const stamp = row.querySelector('#timestamp, .vod-message__timestamp')?.textContent?.trim();
+    if (stamp && /^\d{1,4}(:[0-5]\d){1,2}$/.test(stamp)) {
+      return stamp.split(':').reduce((s, n) => s * 60 + Number(n), 0) * 1000;
+    }
+  }
+  return null;
+}
 
 // Retain a fixed-size fingerprint, never a copy of the comment in the
 // cross-element set. A collision can only suppress an extra strike.
@@ -67,8 +97,7 @@ function fingerprint(text: string): string {
 }
 
 function rememberViolation(state: FilterState, key: string): boolean {
-  // RESET_COUNTER clears the set every 15 minutes. Do not evict older keys
-  // and then count their replays as fresh violations during that window.
+  // Never evict known IDs just to count old messages again during a seek.
   if (state.seenViolationKeys.has(key) || state.seenViolationKeys.size >= 4096) return false;
   state.seenViolationKeys.add(key);
   return true;
@@ -86,7 +115,7 @@ function violationKey(el: Element, platform: Platform, author: string, text: str
       (link && new URLSearchParams(link.split('?')[1]).get('lc'));
     return JSON.stringify([platform, mode, video, author, id || null, id ? null : fingerprint(text)]);
   }
-  if (mode !== 'archive') return null;
+
   const id = messageId(el, mode);
   return id ? JSON.stringify([platform, mode, video, author, id]) : null;
 }
@@ -97,6 +126,7 @@ export function processElement(
     state: FilterState,
     onBan: (authorId: string) => void,
     watchMode = detectWatchMode(),
+    fresh = true,
 ): FilterResult {
   if (!state.filterEnabled) {
     return { removed: false, reason: null, authorId: null };
@@ -112,12 +142,14 @@ export function processElement(
     (state.bannedUsers.has(authorBanKey(platform, authorId)) || state.bannedUsers.has(authorId));
   const snapshot = JSON.stringify([authorId, text]);
   const id = messageId(el, watchMode);
+  const source = platform === 'youtube' ? new URLSearchParams(location.search).get('v') : location.pathname;
+  const scope = JSON.stringify([watchMode, source, authorId]);
   if (banned) {
     // Unmuting rescans existing rows. Never turn muted history into new strikes.
     trackViolation(el, snapshot, id, true);
     const key = violationKey(el, platform, authorId, text);
     if (key) rememberViolation(state, key);
-    state.violationCounter.delete(authorId);
+    state.violationCounter.delete(scope);
     hideByRule(el as HTMLElement);
     return { removed: true, reason: 'blacklisted', authorId };
   }
@@ -133,6 +165,12 @@ export function processElement(
   if (matched === 'preference') return { removed: true, reason: matched, authorId };
   const reason = matched === 'attack' ? 'attack' : 'ng_word';
   // ③ 違反カウント更新
+  if (!fresh && authorId) {
+    trackViolation(el, snapshot, id, true);
+    const key = violationKey(el, platform, authorId, text);
+    if (key) rememberViolation(state, key);
+    return { removed: true, reason, authorId };
+  }
   if (authorId && !trackViolation(el, snapshot, id, true)) {
     // If the ID arrived after the first hide, remember it across seeks too.
     if (watchMode === 'archive' && id && state.seenViolationKeys.size < 4096) {
@@ -144,11 +182,9 @@ export function processElement(
   if (authorId) {
     const key = violationKey(el, platform, authorId, text);
     if (key && !rememberViolation(state, key)) return { removed: true, reason, authorId };
-    const count = (state.violationCounter.get(authorId) ?? 0) + 1;
-    state.violationCounter.set(authorId, count);
-    if (count >= VIOLATION_THRESHOLD) {
+    const time = eventTime(el, watchMode);
+    if (time !== null && strike(state.violationCounter, scope, time)) {
       state.bannedUsers.add(authorBanKey(platform, authorId));
-      state.violationCounter.delete(authorId);
       onBan(authorBanKey(platform, authorId));
     }
   }

@@ -505,6 +505,7 @@ async function runSmoke() {
   await withPage('https://www.twitch.tv/videos/123', 750, async page => {
     await page.evaluate(() => {
       document.querySelector('#messages').innerHTML = message('slot', 'actor', 'BAD');
+      document.querySelector('[data-probe=slot]').dataset.timestampMs = '1000';
       document.querySelector('[data-probe=slot]').dataset.messageId = 'a';
     });
     await sleep(300);

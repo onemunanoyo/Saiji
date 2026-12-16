@@ -146,5 +146,14 @@
   },
   "rule_looseSpacing": {
     "message": "Also match personal filters across spaces, stars and middle dots"
+  },
+  "mute_until": {
+    "message": "Automatic mute until"
+  },
+  "mute_manual": {
+    "message": "Manual"
+  },
+  "mute_old": {
+    "message": "Imported from v1"
   }
 }
