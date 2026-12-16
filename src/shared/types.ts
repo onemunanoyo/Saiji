@@ -1,3 +1,4 @@
+import type { Preferences, Option } from './rules';
 // ── NgWord ───────────────────────────────────────────────
 export type NgWordPlatform = 'both' | 'youtube_live' | 'youtube_normal' | 'twitch';
 
@@ -8,6 +9,7 @@ export interface NgWord {
 
 // ── Storage ───────────────────────────────────────────────
 export interface StorageSchema {
+  preferences: Preferences;
   /** 登録済み NGワード一覧 */
   ngWords: NgWord[];
   /** BAN された author-id の配列 */
@@ -26,6 +28,7 @@ export type StorageKey = keyof StorageSchema;
 
 // ── Messages ──────────────────────────────────────────────
 export type Message =
+    | { type: 'SET_OPTION'; key: Option; value: boolean }
     | { type: 'REMOUNT_OBSERVER' }
     | { type: 'ADD_TO_BLACKLIST' | 'REMOVE_FROM_BLACKLIST'; authorId: string }
     | { type: 'ADD_NG_WORD' | 'REMOVE_NG_WORD'; word: NgWord }
@@ -50,7 +53,7 @@ export const ALARM_CLEAR_BLACKLIST = 'ALARM_CLEAR_BLACKLIST' as const;
 export type Platform = 'youtube' | 'twitch';
 
 // ── Filter result ─────────────────────────────────────────
-export type FilterReason = 'ng_word' | 'blacklisted';
+export type FilterReason = 'ng_word' | 'preference' | 'attack' | 'blacklisted';
 
 export interface FilterResult {
   removed:  boolean;
@@ -60,6 +63,7 @@ export interface FilterResult {
 
 // ── FilterState（content_script のメモリ状態）────────────
 export interface FilterState {
+  preferences: Preferences;
   ngWords:          NgWord[];   // string[] → NgWord[]
   bannedUsers:      Set<string>;
   violationCounter: Map<string, number>;

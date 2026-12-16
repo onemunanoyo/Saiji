@@ -6,11 +6,14 @@ import { mountObserver, dismountObserver } from './observer';
 import { mountCommentLock, dismountCommentLock } from './commentLock';
 import { createModeWatcher } from './mode-watch';
 
+import { defaults, preferences } from '../shared/rules';
+
 const _platform = detectPlatform();
 if (!_platform) throw new Error('[Saiji] 対象外プラットフォーム');
 const platform = _platform;
 
 const state: FilterState = {
+  preferences: defaults,
   ngWords:          [],
   bannedUsers:      new Set(),
   violationCounter: new Map(),
@@ -32,10 +35,17 @@ function currentMode() {
 
 async function init(): Promise<void> {
   const storage = await getStorageAll();
+  state.preferences = storage.preferences;
   state.ngWords       = storage.ngWords;
   state.bannedUsers   = new Set(storage.bannedIds);
   state.filterEnabled = storage.filterEnabled;
   commentLockEnabled  = storage.commentLockEnabled ?? false;
+
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area !== 'local' || !changes.preferences) return;
+    state.preferences = preferences(changes.preferences.newValue);
+    mountObserver(platform, detectWatchMode(), state, handleFiltered, handleBan);
+  });
 
   const initial = currentMode();
   console.info(`[Saiji] 起動 (${platform} / ${initial.mode})`);

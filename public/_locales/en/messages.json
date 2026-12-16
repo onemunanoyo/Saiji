@@ -122,5 +122,29 @@
   },
   "platform_label_youtube_normal": {
     "message": "YouTube comments"
+  },
+  "tab_rules": {
+    "message": "Filters"
+  },
+  "rules_intro": {
+    "message": "Direct attacks are hidden by default. Optional criticism, orders and ranking filters do not add strikes."
+  },
+  "rule_insults": {
+    "message": "Direct insults in Japanese"
+  },
+  "rule_demands": {
+    "message": "Demands to quit streaming in Japanese"
+  },
+  "rule_criticism": {
+    "message": "Harsh criticism, including self-deprecation"
+  },
+  "rule_orders": {
+    "message": "Forceful orders"
+  },
+  "rule_ranking": {
+    "message": "Skill comparisons and boasting"
+  },
+  "rule_looseSpacing": {
+    "message": "Also match personal filters across spaces, stars and middle dots"
   }
 }

@@ -4,13 +4,10 @@ import { getStorage } from '../shared/storage';
 import { t } from '../shared/i18n';
 import { isImeComposing } from '../shared/keyboard';
 
-type Tab = 'ngwords' | 'blacklist';
+import Preferences from './Preferences';
+import { normalizeWord as normalize } from '../shared/rules';
 
-function normalize(str: string): string {
-  return str
-      .replace(/[Ａ-Ｚａ-ｚ０-９]/g, s => String.fromCharCode(s.charCodeAt(0) - 0xFEE0))
-      .toLowerCase();
-}
+type Tab = 'ngwords' | 'blacklist' | 'rules';
 
 // プラットフォームトグル: both → youtube_live → twitch → youtube_normal
 const PLATFORM_CYCLE: NgWordPlatform[] = ['both', 'youtube_live', 'twitch', 'youtube_normal'];
@@ -74,8 +71,9 @@ export default function Options() {
     if (ngWords.some(w => normalize(w.word) === normalize(word) && w.platform === platform)) {
       setError(t('error_duplicate_word')); return;
     }
+    const draft = input;
     if (!await updateList({ type: 'ADD_NG_WORD', word: { word, platform } })) return;
-    setInput('');
+    setInput(current => current === draft ? '' : current);
     setError('');
     await loadAll();
     inputRef.current?.focus();
@@ -100,17 +98,18 @@ export default function Options() {
           </div>
 
           <div style={s.tabs}>
-            {(['ngwords', 'blacklist'] as Tab[]).map(t_ => (
+            {(['ngwords', 'blacklist', 'rules'] as Tab[]).map(t_ => (
                 <button key={t_} style={{ ...s.tab, ...(tab === t_ ? s.tabActive : {}) }} onClick={() => setTab(t_)}>
                   {t_ === 'ngwords'
                     ? t('tab_ngwords', String(ngWords.length))
-                    : t('tab_blacklist', String(bannedIds.length))}
+                    : t_ === 'blacklist' ? t('tab_blacklist', String(bannedIds.length)) : t('tab_rules')}
                 </button>
             ))}
           </div>
 
           {error && <p role="alert" style={s.error}>{error}</p>}
 
+          {tab === 'rules' && <Preferences />}
           {tab === 'ngwords' && (
               <div style={s.body}>
 

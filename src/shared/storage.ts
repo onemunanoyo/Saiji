@@ -1,6 +1,9 @@
 import type { StorageSchema, StorageKey, NgWord } from './types';
 
+import { defaults, normalizeWord, preferences } from './rules';
+
 export const DEFAULT_STORAGE: StorageSchema = {
+  preferences: defaults,
   ngWords:            [],
   bannedIds:          [],
   filterEnabled:      true,
@@ -33,6 +36,7 @@ function cleanNgWords(words: unknown): NgWord[] {
 export async function getStorage<K extends StorageKey>(key: K): Promise<StorageSchema[K]> {
   const result = await chrome.storage.local.get(key);
   let val = result[key] ?? DEFAULT_STORAGE[key];
+  if (key === 'preferences') val = preferences(val);
   if (key === 'ngWords') {
     val = cleanNgWords(val);
   }
@@ -47,6 +51,7 @@ export async function getStorageAll(): Promise<StorageSchema> {
   const result = await chrome.storage.local.get(null);
   const merged = Object.fromEntries(Object.entries(DEFAULT_STORAGE)
     .map(([key, fallback]) => [key, result[key] ?? fallback])) as StorageSchema;
+  merged.preferences = preferences(merged.preferences);
   merged.ngWords = cleanNgWords(merged.ngWords);
   return merged;
 }
@@ -64,12 +69,6 @@ export async function removeBannedId(authorId: string): Promise<void> {
 
 export async function clearBlacklist(): Promise<void> {
   await chrome.storage.local.set({ bannedIds: [], blUpdatedAt: Date.now() });
-}
-
-function normalizeWord(str: string): string {
-  return str
-      .replace(/[Ａ-Ｚａ-ｚ０-９]/g, s => String.fromCharCode(s.charCodeAt(0) - 0xFEE0))
-      .toLowerCase();
 }
 
 export async function addNgWord(word: NgWord): Promise<void> {
