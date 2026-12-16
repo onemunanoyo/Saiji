@@ -1,5 +1,4 @@
 // ── NgWord ───────────────────────────────────────────────
-import type { ToxicSettings, ToxicSettingsPatch } from './toxic';
 export type NgWordPlatform = 'both' | 'youtube_live' | 'youtube_normal' | 'twitch';
 
 export interface NgWord {
@@ -21,17 +20,12 @@ export interface StorageSchema {
   sessionFiltered: number;
   /** コメント送信ロック ON/OFF（寝落ち誤送信防止） */
   commentLockEnabled: boolean;
-  toxicSettings: ToxicSettings;
 }
 
 export type StorageKey = keyof StorageSchema;
 
 // ── Messages ──────────────────────────────────────────────
 export type Message =
-    | { type: 'JUDGE_TOXIC'; text: string }
-    | { type: 'TOXIC_HEALTH' }
-    | { type: 'UPDATE_TOXIC_SETTINGS'; patch: ToxicSettingsPatch }
-    | { type: 'SYNC_TOXIC_SETTINGS'; settings: ToxicSettings }
     | { type: 'REMOUNT_OBSERVER' }
     | { type: 'ADD_TO_BLACKLIST' | 'REMOVE_FROM_BLACKLIST'; authorId: string }
     | { type: 'ADD_NG_WORD' | 'REMOVE_NG_WORD'; word: NgWord }
@@ -71,7 +65,6 @@ export interface FilterState {
   violationCounter: Map<string, number>;
   seenViolationKeys: Set<string>;
   filterEnabled:    boolean;
-  toxicSettings: ToxicSettings;
 }
 
 // ── WatchMode ─────────────────────────────────────────────

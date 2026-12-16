@@ -5,7 +5,6 @@ import type { FilterState } from '../shared/types';
 import { mountObserver, dismountObserver } from './observer';
 import { mountCommentLock, dismountCommentLock } from './commentLock';
 import { createModeWatcher } from './mode-watch';
-import { DEFAULT_TOXIC_SETTINGS } from '../shared/toxic';
 
 const _platform = detectPlatform();
 if (!_platform) throw new Error('[Saiji] 対象外プラットフォーム');
@@ -17,7 +16,6 @@ const state: FilterState = {
   violationCounter: new Map(),
   seenViolationKeys: new Set(),
   filterEnabled:    true,
-  toxicSettings: structuredClone(DEFAULT_TOXIC_SETTINGS),
 };
 
 let commentLockEnabled = false;
@@ -37,7 +35,6 @@ async function init(): Promise<void> {
   state.ngWords       = storage.ngWords;
   state.bannedUsers   = new Set(storage.bannedIds);
   state.filterEnabled = storage.filterEnabled;
-  state.toxicSettings = storage.toxicSettings;
   commentLockEnabled  = storage.commentLockEnabled ?? false;
 
   const initial = currentMode();
@@ -126,10 +123,6 @@ function mountMuteButtons(): void {
 chrome.runtime.onMessage.addListener((msg: Message) => {
   if (!platform) return;
   switch (msg.type) {
-    case 'SYNC_TOXIC_SETTINGS':
-      state.toxicSettings = msg.settings;
-      mountObserver(platform, detectWatchMode(), state, handleFiltered, handleBan);
-      break;
     case 'REMOUNT_OBSERVER': {
       const mode = detectWatchMode();
       mountObserver(platform, mode, state, handleFiltered, handleBan);

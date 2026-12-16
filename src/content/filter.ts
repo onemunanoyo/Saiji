@@ -2,7 +2,6 @@ import type { FilterResult, FilterState, Platform } from '../shared/types';
 import { commentPart, getAuthorId, getMessageText, detectWatchMode, authorBanKey } from '../shared/selectors';
 
 import { createRowTracker, messageId } from './filtered-count';
-import { restoreToxic } from './toxic';
 
 const hiddenByRule = new Map<HTMLElement, { value: string; priority: string }>();
 const trackViolation = createRowTracker();
@@ -18,8 +17,6 @@ function restoreRuleElement(el: HTMLElement, display: { value: string; priority:
 
 export function hideByRule(el: HTMLElement): void {
   if (!hiddenByRule.has(el)) {
-    restoreToxic(el);
-    delete el.dataset.saijiToxic;
     for (const [previous, display] of hiddenByRule) {
       if (!previous.isConnected) restoreRuleElement(previous, display);
     }

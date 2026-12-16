@@ -3,9 +3,8 @@ import type { Message, NgWord, NgWordPlatform } from '../shared/types';
 import { getStorage } from '../shared/storage';
 import { t } from '../shared/i18n';
 import { isImeComposing } from '../shared/keyboard';
-import ToxicOptions from './ToxicOptions';
 
-type Tab = 'ngwords' | 'blacklist' | 'ai';
+type Tab = 'ngwords' | 'blacklist';
 
 function normalize(str: string): string {
   return str
@@ -101,18 +100,17 @@ export default function Options() {
           </div>
 
           <div style={s.tabs}>
-            {(['ngwords', 'blacklist', 'ai'] as Tab[]).map(t_ => (
+            {(['ngwords', 'blacklist'] as Tab[]).map(t_ => (
                 <button key={t_} style={{ ...s.tab, ...(tab === t_ ? s.tabActive : {}) }} onClick={() => setTab(t_)}>
                   {t_ === 'ngwords'
                     ? t('tab_ngwords', String(ngWords.length))
-                    : t_ === 'blacklist' ? t('tab_blacklist', String(bannedIds.length)) : t('tab_ai')}
+                    : t('tab_blacklist', String(bannedIds.length))}
                 </button>
             ))}
           </div>
 
-          {error && tab !== 'ai' && <p role="alert" style={s.error}>{error}</p>}
+          {error && <p role="alert" style={s.error}>{error}</p>}
 
-          {tab === 'ai' && <div style={s.body}><ToxicOptions /></div>}
           {tab === 'ngwords' && (
               <div style={s.body}>
 

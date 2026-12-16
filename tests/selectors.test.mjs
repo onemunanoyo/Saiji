@@ -94,7 +94,6 @@ globalThis.document = { querySelector: () => null };
 function state(word) {
   return {
     filterEnabled: true,
-    toxicSettings: { enabled: false, thresholds: {} },
     bannedUsers: new Set(),
     violationCounter: new Map(),
     seenViolationKeys: new Set(),
