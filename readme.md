@@ -1,5 +1,7 @@
 # 塞耳 Saiji（さいじ）
 
+> **v2 設計ブランチ**　[設計書](docs/README.md)と[視聴体験の要件](docs/REQUIREMENTS.md)を作成中です。以下は v1 の説明です。v2 では Classifier を撤廃します。
+
 YouTube・Twitchのコメントを、自分の画面で非表示にするChrome拡張機能です。NGワード・ユーザーミュートに加え、任意の日本語AIフィルターを利用できます。
 
 ![Chrome](https://img.shields.io/badge/Chrome-Manifest_V3-4285F4?logo=googlechrome&logoColor=white)
