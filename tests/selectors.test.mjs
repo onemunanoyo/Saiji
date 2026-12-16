@@ -93,7 +93,7 @@ function state(word) {
     toxicSettings: { enabled: false, thresholds: {} },
     bannedUsers: new Set(),
     violationCounter: new Map(),
-    archiveViolationIds: new Set(),
+    seenViolationKeys: new Set(),
     ngWords: [{ word, platform: 'twitch' }],
   };
 }
@@ -153,4 +153,43 @@ test('Twitch: live messages with reused DOM IDs still count separately', () => {
     filter.processElement(line, 'twitch', settings, key => bans.push(key));
   }
   assert.deepEqual(bans, ['twitch\u001fuser_name']);
+});
+
+test('unmuting never turns muted history into fresh violations (#47)', () => {
+  const settings = state('sample');
+  const bans = [];
+  const apply = line => filter.processElement(line, 'twitch', settings, key => bans.push(key));
+  const rows = Array.from({length: 6}, (_, i) => twitchMessage({body: 'sample' + i}).line);
+  rows.forEach(apply);
+  assert.equal(bans.length, 1);
+  settings.bannedUsers.clear();
+  for (const row of rows) assert.equal(apply(row).reason, 'ng_word');
+  assert.equal(bans.length, 1);
+  assert.equal(settings.violationCounter.size, 0);
+  for (let i = 0; i < 3; i++) apply(twitchMessage().line);
+  assert.equal(bans.length, 2);
+});
+
+test('YouTube normal: rebuilt comments count once, separate permalinks count independently (#56)', t => {
+  const location = globalThis.location;
+  t.after(() => { globalThis.location = location; });
+  globalThis.location = {hostname: 'www.youtube.com', search: '?v=abc'};
+  for (const ids of [[null, null, null], ['a', 'a', 'a'], ['a', 'b', 'c']]) {
+    const settings = state('sample');
+    settings.ngWords[0].platform = 'youtube_normal';
+    const bans = [];
+    for (const id of ids) {
+      const { line } = twitchMessage();
+      line.tagName = 'YTD-COMMENT-RENDERER';
+      line.getAttribute = () => null;
+      line.querySelector = sel => {
+        if (sel === 'a#author-text') return {getAttribute: () => '/@alice'};
+        if (sel === '#content-text') return {textContent: 'sample'};
+        if (sel.includes('lc=') && id) return {getAttribute: () => '/watch?v=abc&lc=' + id};
+        return null;
+      };
+      filter.processElement(line, 'youtube', settings, key => bans.push(key));
+    }
+    assert.equal(bans.length, ids[0] === ids[1] ? 0 : 1);
+  }
 });
