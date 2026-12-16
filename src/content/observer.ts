@@ -2,6 +2,7 @@ import type { Platform, WatchMode } from '../shared/types';
 import { getChatContainer, getNormalCommentContainer, getAuthorId, getMessageText } from '../shared/selectors';
 import type { FilterState } from '../shared/types';
 import { processElement as filterElement, restoreRuleHidden, refreshRuleDisplay, hideByRule } from './filter';
+import { createFilteredCounter } from './filtered-count';
 import { checkToxic, invalidateToxic } from './toxic';
 
 // YouTube の非同期描画を待つ遅延（ms）
@@ -12,7 +13,7 @@ const PROCESS_DELAY: Record<Platform, number> = {
 
 const observers: MutationObserver[] = [];
 let mountGeneration = 0;
-const counted = new WeakMap<Element, string>();
+const firstHideFor = createFilteredCounter();
 const normalComments = 'ytd-comment-thread-renderer, ytd-comment-renderer';
 
 function scheduleProcess(callback: () => void, delay: number): void {
@@ -56,6 +57,7 @@ function observeContainer(
     onFiltered: () => void,
     onBan: (authorId: string) => void,
 ): void {
+  const firstHide = firstHideFor(platform, mode);
   const snapshots = new WeakMap<Element, string>();
   const applyRow = (el: Element) => {
     const target = el.matches('ytd-comment-thread-renderer') ? el.querySelector('ytd-comment-renderer') ?? el : el;
@@ -66,9 +68,7 @@ function observeContainer(
     }
     const result = filterElement(target, platform, state, onBan, mode);
     const count = () => {
-      if (counted.get(target) === snapshot) return;
-      counted.set(target, snapshot);
-      onFiltered();
+      if (firstHide(target, snapshot)) onFiltered();
     };
     if (result.removed) count();
     else checkToxic(target, platform, state, count);

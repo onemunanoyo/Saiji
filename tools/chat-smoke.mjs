@@ -617,7 +617,11 @@ async function runSmoke() {
 const flowOnly = process.argv.includes('--flow');
 try {
   if (!flowOnly) await runSmoke();
-  await runChatFlow({ context, setStorage, check, demo: flowOnly && Boolean(process.env.SAIJI_HEADED) });
+  await runChatFlow({
+    context, setStorage, check,
+    readFiltered: () => swEval(async () => (await chrome.storage.local.get('sessionFiltered')).sessionFiltered),
+    demo: flowOnly && Boolean(process.env.SAIJI_HEADED),
+  });
   check('no requests left the fixture origins', externalRequests.length === 0, externalRequests.slice(0, 5));
 } finally {
   await context.close();
