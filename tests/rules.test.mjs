@@ -70,3 +70,19 @@ test('expanded criticism, orders and comparisons are independently opt-in', () =
     assert.equal(check(text,all),null,text);
   assert.equal(check('俺の方が上手いから引退しろ',all),'attack');
 });
+
+test('addressed expulsion and denial of the right to stream need a human target', () => {
+  for (const text of ['おまえ今すぐコメ欄から出てけ！','君は2度とくんなよ','「お前はこの配信から出て行け」なんて言うな',
+    'あんたには実況する資格なんて無いよ','てめーに配信をする資格はねぇ','おまえ足手まといだろ','あんたってクズなの？'])
+    assert.equal(check(text,{}),'attack',text);
+  assert.equal(check('こいつ無能すぎる',{}),null);
+  assert.equal(check('こいつ無能すぎる',{criticism:true}),'preference');
+  for (const text of ['二度と来んなよ','出てけ','お前は二度と喋るな','黙っとけよ','「黙ってろ」と言うな']) {
+    assert.equal(check(text,{}),null,text);
+    assert.equal(check(text,{orders:true}),'preference',text);
+  }
+  for (const text of ['二度と来るなら','出ていけない','喋るならマイクをつけて','よく喋るなぁ','お前はこの枠から出ていけばいいの？',
+    '君が実況するのに資格はいらない','君には配信する資格がないわけじゃない','君は足手まといじゃない',
+    'この配信者は雑魚狩りが上手い','お前の足手まといにならないようにする','その資格はない'])
+    assert.equal(check(text,{orders:true,criticism:true,ranking:true}),null,text);
+});

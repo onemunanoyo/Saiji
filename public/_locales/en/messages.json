@@ -130,16 +130,16 @@
     "message": "Direct attacks are hidden by default. Optional criticism, orders and ranking filters do not add strikes."
   },
   "rule_insults": {
-    "message": "Direct insults and hostile commands in Japanese"
+    "message": "Direct insults, exclusion and hostile commands in Japanese"
   },
   "rule_demands": {
-    "message": "Demands to quit streaming in Japanese"
+    "message": "Demands to quit or denials of the right to stream in Japanese"
   },
   "rule_criticism": {
     "message": "Harsh criticism, including self-deprecation"
   },
   "rule_orders": {
-    "message": "Forceful orders"
+    "message": "Forceful orders and silencing"
   },
   "rule_ranking": {
     "message": "Skill comparisons and boasting"
