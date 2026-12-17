@@ -14,6 +14,8 @@ export interface StorageSchema {
   ngWords: NgWord[];
   /** BAN された author-id の配列 */
   bannedIds: string[];
+  autoMutes: { id: string; until: number }[];
+  legacyMutes: string[];
   /** フィルタリング全体の ON/OFF */
   filterEnabled: boolean;
   /** ブラックリスト最終リセット日時 (Unix ms) */
@@ -35,7 +37,7 @@ export type Message =
     | { type: 'COUNT_FILTERED' }
     | { type: 'SYNC_BLACKLIST';   bannedIds: string[] }
     | { type: 'SYNC_NG_WORDS';   ngWords: NgWord[] }   // string[] → NgWord[]
-    | { type: 'RESET_COUNTER' }
+    | { type: 'AUTO_MUTE'; authorId: string }
     | { type: 'GET_STATS' }
     | { type: 'TOGGLE_FILTER';        enabled: boolean }
     | { type: 'TOGGLE_COMMENT_LOCK'; enabled: boolean };
@@ -44,10 +46,6 @@ export interface StatsResponse {
   filtered: number;
   banned:   number;
 }
-
-// ── Alarm names ───────────────────────────────────────────
-export const ALARM_RESET_COUNTER   = 'ALARM_RESET_COUNTER'   as const;
-export const ALARM_CLEAR_BLACKLIST = 'ALARM_CLEAR_BLACKLIST' as const;
 
 // ── Platform ──────────────────────────────────────────────
 export type Platform = 'youtube' | 'twitch';
@@ -66,7 +64,7 @@ export interface FilterState {
   preferences: Preferences;
   ngWords:          NgWord[];   // string[] → NgWord[]
   bannedUsers:      Set<string>;
-  violationCounter: Map<string, number>;
+  violationCounter: Map<string, number[]>;
   seenViolationKeys: Set<string>;
   filterEnabled:    boolean;
 }

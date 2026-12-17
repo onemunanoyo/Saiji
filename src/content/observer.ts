@@ -57,13 +57,14 @@ function observeContainer(
 ): void {
   const firstHide = firstHideFor(platform, mode);
   const snapshots = new WeakMap<Element, string>();
+  let scanning = true;
   const applyRow = (target: Element) => {
     const snapshot = JSON.stringify([getAuthorId(target, platform), getMessageText(target, platform)]);
     if (snapshots.get(target) !== snapshot) {
       restoreRuleHidden(target as HTMLElement);
       snapshots.set(target, snapshot);
     }
-    const result = filterElement(target, platform, state, onBan, mode);
+    const result = filterElement(target, platform, state, onBan, mode, !scanning);
     const count = () => {
       if (firstHide(target, snapshot)) onFiltered();
     };
@@ -97,6 +98,7 @@ function observeContainer(
   // Re-evaluate restored rows before the next paint. New DOM still uses the
   // delayed mutation queue while YouTube fills in the author and message.
   scanExisting();
+  scanning = false;
 
   const delay = normal || mode === 'archive' ? 100 : PROCESS_DELAY[platform];
   const pending = new Set<Element>();
@@ -155,7 +157,7 @@ function observeContainer(
     characterData: true,
     attributes: true,
     attributeOldValue: platform === 'twitch',
-    attributeFilter: ['href', 'data-a-user', 'style', 'id', 'data-message-id',
+    attributeFilter: ['href', 'data-a-user', 'style', 'id', 'data-message-id', 'data-timestamp-ms',
       ...(platform === 'twitch' ? ['class'] : [])],
   });
   console.info(`[Saiji] Observer マウント完了 (${platform} / ${mode})`);

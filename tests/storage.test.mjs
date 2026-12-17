@@ -97,3 +97,23 @@ test('background serializes concurrent list mutations and filtered counts', asyn
   assert.equal(store.preferences.orders && store.preferences.ranking && store.preferences.insults, true);
   assert.equal((await send({ type: 'SET_OPTION', key: 'unknown', value: true })).ok, false);
 });
+
+test('automatic mutes expire independently after seven days, manual and old entries persist', async () => {
+  const db = { bannedIds: ['old'], legacyMutes: ['old'] };
+  mockStorage(db);
+  chrome.storage.local.set = async changes => Object.assign(db, structuredClone(changes));
+  const week = 7 * 24 * 60 * 60 * 1000;
+  await storage.updateMute('first', 'auto', 100);
+  await storage.updateMute('second', 'auto', 300);
+  await storage.updateMute('manual', 'auto', 100);
+  await storage.updateMute('manual', 'manual', 200);
+  await storage.updateMute('manual', 'auto', 400);
+  await storage.expireMutes(week + 99);
+  assert.deepEqual(db.bannedIds, ['old','first','second','manual']);
+  await storage.expireMutes(week + 100);
+  assert.deepEqual(db.bannedIds, ['old','second','manual']);
+  await storage.updateMute('second','remove');
+  await storage.expireMutes(week * 2);
+  assert.deepEqual(db.bannedIds, ['old','manual']);
+  assert.deepEqual(db.autoMutes, []);
+});

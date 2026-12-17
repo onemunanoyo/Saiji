@@ -1,19 +1,13 @@
 import { defaults } from '../shared/rules';
 import type { Message, StatsResponse } from '../shared/types';
 import {
-  ALARM_RESET_COUNTER,
-  ALARM_CLEAR_BLACKLIST,
-} from '../shared/types';
-import {
-  addBannedId,
-  removeBannedId,
+  updateMute,
+  expireMutes,
   addNgWord,
   removeNgWord,
-  clearBlacklist,
   getStorage,
   getStorageAll,
   setStorage,
-  DEFAULT_STORAGE,
 } from '../shared/storage';
 
 let storageWrites = Promise.resolve();
@@ -23,48 +17,28 @@ function updateStorage(write: () => Promise<void>): Promise<void> {
   return pending;
 }
 
-// ── alarm を確実に登録するユーティリティ ─────────────────
-async function ensureAlarms(): Promise<void> {
-  const alarms = await chrome.alarms.getAll();
-  const names  = alarms.map(a => a.name);
+const expiryAlarm = 'saiji-expire-mutes';
 
-  if (!names.includes(ALARM_RESET_COUNTER)) {
-    chrome.alarms.create(ALARM_RESET_COUNTER,  { periodInMinutes: 15 });
-  }
-  if (!names.includes(ALARM_CLEAR_BLACKLIST)) {
-    chrome.alarms.create(ALARM_CLEAR_BLACKLIST, { periodInMinutes: 60 * 24 * 7 });
-  }
+async function startExpiry() {
+  await Promise.all(['ALARM_RESET_COUNTER', 'ALARM_CLEAR_BLACKLIST'].map(name => chrome.alarms.clear(name)));
+  await chrome.alarms.create(expiryAlarm, { periodInMinutes: 1 });
+  await updateStorage(() => expireMutes());
 }
 
-// ── インストール時初期化 ──────────────────────────────────
 chrome.runtime.onInstalled.addListener(async () => {
   await updateStorage(async () => {
     const existing = await getStorageAll();
-    await chrome.storage.local.set({ ...DEFAULT_STORAGE, ...existing });
+    const raw = await chrome.storage.local.get(['legacyMutes', 'autoMutes']);
+    // Older versions never recorded why an author was blocked.
+    if (!raw.legacyMutes && !raw.autoMutes) existing.legacyMutes = existing.bannedIds;
+    await chrome.storage.local.set(existing);
   });
-
-  await ensureAlarms();
-  // Only the model cache owned by the v1 release. Preserve downgrade settings.
+  await startExpiry();
   await caches.delete('saiji-model-3530d6bb0492c4038f61092c7c2db0598747b424');
-  console.info('[Saiji BG] インストール完了・alarm 登録済み');
 });
-
-// ── ブラウザ再起動時：alarm が消えていたら再登録 ──────────
-chrome.runtime.onStartup.addListener(async () => {
-  await ensureAlarms();
-  console.info('[Saiji BG] 起動確認・alarm チェック済み');
-});
-
-// ── alarm ─────────────────────────────────────────────────
+chrome.runtime.onStartup.addListener(startExpiry);
 chrome.alarms.onAlarm.addListener(async alarm => {
-  if (alarm.name === ALARM_RESET_COUNTER) {
-    broadcastToAllTabs({ type: 'RESET_COUNTER' });
-  }
-
-  if (alarm.name === ALARM_CLEAR_BLACKLIST) {
-    await updateStorage(clearBlacklist);
-    console.info('[Saiji BG] ブラックリスト週次リセット完了');
-  }
+  if (alarm.name === expiryAlarm) await updateStorage(() => expireMutes());
 });
 
 chrome.webNavigation.onHistoryStateUpdated.addListener(details => {
@@ -98,10 +72,11 @@ async function handleMessage(
       sendResponse({ ok: true });
       break;
 
+    case 'AUTO_MUTE':
     case 'ADD_TO_BLACKLIST':
     case 'REMOVE_FROM_BLACKLIST':
-      await updateStorage(() => msg.type === 'ADD_TO_BLACKLIST'
-        ? addBannedId(msg.authorId) : removeBannedId(msg.authorId));
+      await updateStorage(() => updateMute(msg.authorId,
+        msg.type === 'AUTO_MUTE' ? 'auto' : msg.type === 'ADD_TO_BLACKLIST' ? 'manual' : 'remove'));
       sendResponse({ ok: true });
       break;
 

@@ -72,7 +72,7 @@ function handleFiltered(): void {
 }
 
 function handleBan(authorId: string): void {
-  const msg: Message = { type: 'ADD_TO_BLACKLIST', authorId };
+  const msg: Message = { type: 'AUTO_MUTE', authorId };
   void chrome.runtime.sendMessage(msg).catch(() => {});
 }
 
@@ -146,10 +146,6 @@ chrome.runtime.onMessage.addListener((msg: Message) => {
     case 'SYNC_NG_WORDS':
       state.ngWords = msg.ngWords;
       mountObserver(platform, detectWatchMode(), state, handleFiltered, handleBan);
-      break;
-    case 'RESET_COUNTER':
-      state.violationCounter.clear();
-      state.seenViolationKeys.clear();
       break;
     case 'TOGGLE_FILTER':
       state.filterEnabled = msg.enabled;

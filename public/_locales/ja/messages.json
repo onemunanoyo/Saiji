@@ -146,5 +146,14 @@
   },
   "rule_looseSpacing": {
     "message": "個人の NG ワードで空白・星印・中黒を挟んだ表記も隠す"
+  },
+  "mute_until": {
+    "message": "自動追放の期限"
+  },
+  "mute_manual": {
+    "message": "手動"
+  },
+  "mute_old": {
+    "message": "旧版から継承"
   }
 }

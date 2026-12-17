@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { Message, NgWord, NgWordPlatform } from '../shared/types';
+import type { Message, NgWord, NgWordPlatform, StorageSchema } from '../shared/types';
 import { getStorage } from '../shared/storage';
 import { t } from '../shared/i18n';
 import { isImeComposing } from '../shared/keyboard';
@@ -30,6 +30,8 @@ export default function Options() {
   const [tab,       setTab]       = useState<Tab>('ngwords');
   const [ngWords,   setNgWords]   = useState<NgWord[]>([]);
   const [bannedIds, setBannedIds] = useState<string[]>([]);
+  const [auto, setAuto] = useState<StorageSchema['autoMutes']>([]);
+  const [legacy, setLegacy] = useState<string[]>([]);
   const [input,     setInput]     = useState('');
   const [platform,  setPlatform]  = useState<NgWordPlatform>('both');
   const [error,     setError]     = useState('');
@@ -37,7 +39,7 @@ export default function Options() {
 
   useEffect(() => {
     const syncLists = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
-      if (area === 'local' && (changes.bannedIds || changes.ngWords)) void loadAll();
+      if (area === 'local' && (changes.autoMutes || changes.legacyMutes || changes.bannedIds || changes.ngWords)) void loadAll();
     };
     chrome.storage.onChanged.addListener(syncLists);
     void loadAll();
@@ -45,12 +47,20 @@ export default function Options() {
   }, []);
 
   async function loadAll() {
-    const [ng, bl] = await Promise.all([
+    const [ng, bl, timed, old] = await Promise.all([
       getStorage('ngWords'),
-      getStorage('bannedIds'),
+      getStorage('bannedIds'), getStorage('autoMutes'), getStorage('legacyMutes'),
     ]);
     setNgWords(ng);
     setBannedIds(bl);
+    setAuto(timed);
+    setLegacy(old);
+  }
+
+  function muteLabel(id: string) {
+    const timed = auto.find(mute => mute.id === id);
+    if (timed) return t('mute_until') + ' ' + new Date(timed.until).toLocaleString();
+    return t(legacy.includes(id) ? 'mute_old' : 'mute_manual');
   }
 
   async function updateList(message: Message): Promise<boolean> {
@@ -168,6 +178,7 @@ export default function Options() {
                       {bannedIds.map(id => (
                           <li key={id} style={s.item}>
                             <span style={{ ...s.wordText, fontFamily: 'monospace', fontSize: 12 }}>{id.includes('\u001f') ? id.replace('\u001f', ': ') : `${id} (${t('blacklist_legacy')})`}</span>
+                            <small>{muteLabel(id)}</small>
                             <button
                                 style={{ ...s.delBtn, background: '#F0FDF4', color: '#16A34A' }}
                                 onClick={() => handleRemoveBan(id)}

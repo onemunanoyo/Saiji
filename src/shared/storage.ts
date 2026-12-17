@@ -6,6 +6,8 @@ export const DEFAULT_STORAGE: StorageSchema = {
   preferences: defaults,
   ngWords:            [],
   bannedIds:          [],
+  autoMutes: [],
+  legacyMutes: [],
   filterEnabled:      true,
   blUpdatedAt:        Date.now(),
   sessionFiltered:    0,
@@ -56,19 +58,27 @@ export async function getStorageAll(): Promise<StorageSchema> {
   return merged;
 }
 
-export async function addBannedId(authorId: string): Promise<void> {
-  const current = await getStorage('bannedIds');
-  if (!authorId || current.includes(authorId)) return;
-  await setStorage('bannedIds', [...current, authorId]);
+const week = 7 * 24 * 60 * 60 * 1000;
+
+export async function updateMute(id: string, action: 'manual' | 'auto' | 'remove', now = Date.now()) {
+  if (!id) return;
+  const ids = new Set(await getStorage('bannedIds'));
+  // A concurrent automatic decision cannot shorten an existing manual mute.
+  if (action === 'auto' && ids.has(id)) return;
+  const autoMutes = (await getStorage('autoMutes')).filter(m => m.id !== id && ids.has(m.id));
+  const legacyMutes = (await getStorage('legacyMutes')).filter(old => old !== id);
+  if (action === 'auto') autoMutes.push({ id, until: now + week });
+  if (action === 'remove') ids.delete(id);
+  else ids.add(id);
+  await chrome.storage.local.set({ bannedIds: [...ids], autoMutes, legacyMutes });
 }
 
-export async function removeBannedId(authorId: string): Promise<void> {
-  const current = await getStorage('bannedIds');
-  await setStorage('bannedIds', current.filter(id => id !== authorId));
-}
-
-export async function clearBlacklist(): Promise<void> {
-  await chrome.storage.local.set({ bannedIds: [], blUpdatedAt: Date.now() });
+export async function expireMutes(now = Date.now()) {
+  const current = await getStorage('autoMutes');
+  const expired = new Set(current.filter(m => m.until <= now).map(m => m.id));
+  if (!expired.size) return;
+  const bannedIds = (await getStorage('bannedIds')).filter(id => !expired.has(id));
+  await chrome.storage.local.set({ bannedIds, autoMutes: current.filter(m => !expired.has(m.id)) });
 }
 
 export async function addNgWord(word: NgWord): Promise<void> {
