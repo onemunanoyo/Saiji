@@ -46,3 +46,21 @@ npm run dictionary:mine -- --python logs/dictionary-env/bin/python 配信する�
 語が命令形に見えても、続く助動詞や条件節、別の語の一部である可能性がある。出現数で自動採用しない。例えば「配信するな」の直後の「ら」を確認し、「配信するなら」を残すテストを書く。
 
 合成データで解析環境を検証するには `logs/dictionary-env/bin/python tools/dictionary/check_mining.py` を実行する。
+
+## 同じ確認例を繰り返し採点する
+
+初回の比較で作った review.json の label をローカルで記入する。group は採取時の遷移を記録している。判断は原文と [表示方針](FILTER_POLICY.md) に基づける。確認中に自動判定を正解として書き戻さない。
+
+| label | 期待する表示 |
+|---|---|
+| `"attack"` | 標準で隠し、違反候補にする |
+| `"preference"` | 選択式で隠す。違反に数えない |
+| `"pass"` | 言語ルールをすべて有効にしても通す |
+| `"?"` | 文脈が足りず保留 |
+| `null` | 未確認 |
+
+```sh
+npm run dictionary:review -- logs/dictionary-XXXXXX/review.json
+```
+
+作業中のルールで再判定し、サービス別に「期待 → 実際」の件数を出す。mismatches は原文を含まない0始まりの配列位置。判断不能と未確認を採点から外し、採点対象が0件または不一致があれば終了コード1を返す。確認済みファイルは別名で保存し、次の改訂でも同じファイルで比較する。開発に使った例は独立の評価から外す。

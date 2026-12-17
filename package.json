@@ -13,7 +13,8 @@
     "smoke:chat": "node tools/chat-smoke.mjs",
     "package:store": "node build.mjs --store && node tools/package-store.mjs",
     "dictionary:compare": "node tools/dictionary/compare.mjs",
-    "dictionary:mine": "node tools/dictionary/mine.mjs"
+    "dictionary:mine": "node tools/dictionary/mine.mjs",
+    "dictionary:review": "node tools/dictionary/review.mjs"
   },
   "devDependencies": {
     "@types/chrome": "^0.0.268",
