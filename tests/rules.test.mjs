@@ -106,3 +106,25 @@ test('rhetorical criticism needs both parts and remains non-punitive', () => {
     '君には無理しないでほしい','何年も練習して、今ではプロを名乗れるね',
   ]) assert.equal(check(text,options),null,text);
 });
+
+test('comparison direction, role names and personal blame stay optional', () => {
+  const options={criticism:true,ranking:true,orders:true};
+  const categories={
+    ranking:['お前のトップよりも素人のほうがまだうまい','AIのほうがおまえよりマシ',
+      '初心者よりあなたの方が下手','こいつのミッドは敵のミッド以下だろ','君の操作はうちの猫にも劣る',
+      '君がいるだけで敵が強くなる','ＪＧ　ＤＩＦＦ'],
+    criticism:['負けた原因は君だ','おまえがいたせいで全滅した','今日の戦犯はあんたで確定',
+      'あんたが下手なだけだよ','その金帯でその動きはないわ','よくその実力で偉そうにできるね'],
+  };
+  for (const [key,phrases] of Object.entries(categories)) for (const text of phrases) {
+    assert.equal(check(text,{}),null,text);
+    assert.equal(check(text,{[key]:true}),'preference',text);
+    assert.equal(check('「'+text+'」って煽るな',options),'preference',text);
+  }
+  for (const text of ['相手のサポートの方がうまい','初心者よりお前の方が上手い','自分のせいで負けた',
+    '俺のJGは相手より弱い','お前より初心者の方が上手いわけがない','お前が戦犯じゃない',
+    'お前が戦犯とは限らない','敗因は君じゃない','昨日より上手い','こっちのマイクの方がマシ',
+    '字が小さいのでTOP DIFFICULTYが読めない','お前のせいで負けたわけじゃない'])
+    assert.equal(check(text,options),null,text);
+  assert.equal(check('今日の戦犯は君だ。引退しろ',options),'attack');
+});

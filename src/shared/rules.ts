@@ -92,18 +92,54 @@ const criticism = new RegExp(lowSkill +
   '|(?:下手くそ|下手糞|へたくそ|ヘタクソ|ド下手|ど下手)(?=すぎ|過ぎ|かよ|だな|で草|' + end + ')' +
   '|(?:センス|才能)(?:が|も)?(?:ない|無い|なさすぎ|なさ過ぎ)' +
   '|(?:配信者?|実況|このゲーム)(?:に|には)?向いて(?:ない|無い|なさすぎ)' +
-  '|(?:お前|おまえ|オマエ)(?:のせい(?:だぞ|だよ|だろ|やぞ)|が戦犯)' +
+  '|(?:お前|おまえ|オマエ)のせい(?:だぞ|だよ|だろ|やぞ)' +
   '|(?:大)?戦犯(?:すぎ|過ぎ|だろ|だぞ|で草)');
 // The clipped imperative しろ can run straight into a name or a long vowel.
 // 行け also begins the potential 行ける and conditional 行けば.
 const order = new RegExp('早くしろ|さっさと行け(?![るばなまてたず]|そう)|(?:早く|はやく|さっさと|とっとと)' + gap +
   '(?:しろ|やれ|行け|いけ|進めろ|始めろ|はじめろ|次行け|次いけ|戻れ|変えろ)' + imperative +
   '|(?:指示に従え|言うこと聞け|黙れ)' + imperative);
-const better = '(?:上手い|うまい|上手かった|うまかった|上手くね|うまくね|マシ|まし)';
+const better = '(?:上手い|うまい|上手かった|うまかった|上手くね|うまくね|マシ|まし)(?!わけ(?:が|は)?ない|とは限らない|とは思わない|なんてことはない)';
 const side = '(?:の(?:方|ほう)が|のが)';
-const ranking = new RegExp('(?:俺|私|僕|おれ|ぼく|自分)' + side + better +
-  '|' + target + 'より(?:も)?' + gap + '(?:俺|おれ|私|僕|初心者|素人|小学生|幼稚園児|ai|bot)' +
-  side + better);
+const ranking = new RegExp('(?:俺|私|僕|おれ|ぼく|自分)' + side + better);
+// Identify both sides of a put-down. Do not treat an opponent's good play,
+// an object comparison, or the writer's own shortcomings as a personal attack.
+const player = '(?:' + person + '|あなた|こいつ|コイツ|そこの(?:やつ|人|二人|あなた)|この(?:人|プレイヤー|プレーヤー|チームメイト|初心者))' +
+  '(?:ら|たち)?';
+const role = '(?:サポート|サポ|ミッド|トップ|ジャングラー|ジャングル|マークスマン|mid|top|jg|adc|sup|bot|toplane|jungle)';
+const subject = player + '(?:の' + role + ')?';
+const rival = '(?:俺|おれ|私|僕|ぼく|自分|初心者|素人|小学生|幼稚園児|ai|bot|ボット|npc|cpu|未経験者)';
+const opponent = '(?:敵|相手|味方)の' + role;
+const benchmark = '(?:' + rival + '|' + opponent +
+  '|(?:隣|友達|うち|クラス)の(?:初心者|素人|猫|犬|ハムスター|祖母|祖父|小学生))';
+const weaker = '(?:弱い|下手|へた|ヘタ|ひどい|酷い)';
+const rankFlame = [
+  // A より B が上手い / B より A が下手 both place A below B.
+  new RegExp(subject + 'より(?:も)?' + gap + benchmark + side + '(?:まだ)?' + better),
+  new RegExp(benchmark + side + subject + 'より(?:も)?(?:まだ)?' + better),
+  new RegExp(benchmark + 'より(?:も)?' + gap + subject + side + weaker + '(?:だ|だろ|だよ)?' + end),
+  new RegExp(subject + '(?:は|って|、)?' + gap + benchmark +
+    '(?:の足元にも及ば(?:ない|ん)|以下|未満)(?:だ|だな|だろ|じゃん|かよ)?' + end),
+  new RegExp(player + 'がいるだけで(?:敵|相手)(?:の' + role + ')?が(?:強くなる|強化される)'),
+  new RegExp(player + '(?:のその|の)(?:プレイ|操作|実力|エイム|cs|立ち回り)' +
+    '(?:見てたら|を見たら|は|、)?' + gap + benchmark + '(?:' + side + '(?:まだ)?(?:マシ|まし)|にも劣る)'),
+  new RegExp('(?:^|[ 「『【(、,。!?])' + role + ' +(?:diff|gap)' + end),
+];
+const blame = [
+  new RegExp(player + '(?:がいたせい|のせい)で(?:負けた|負ける|全滅した|台無し|(?:チーム)?(?:全員の)?時間が無駄(?:になった)?|' +
+    '(?:レート|スコア|視界スコア)(?:が|まで)?下がった)(?:んだ|わ|よ|ぞ|だろ)?' + end),
+  new RegExp('(?:負けた原因|敗因|(?:今日|今回|この試合)の戦犯)は' + subject + '(?:で確定|だな|だろ|だ|だよ|です)?' + end),
+  new RegExp(player + 'が戦犯(?:だな|だぞ|だろ|だよ|だ|です|確定|すぎる?)?' + end),
+  new RegExp(player + 'が(?:下手|へた|ヘタ|弱い)な?だけ(?:だ|だろ|だよ)?' + end),
+  new RegExp('戦犯乙' + end),
+];
+const derision = new RegExp(
+  '(?:よく|よくも)その(?:成績|実力|腕前|スコア|視界スコア|ダメージ量|立ち回り)で偉そうにできる' +
+  '|(?:その|あの)(?:ランク|(?:[ァ-ヶー]{2,8}|[金銀銅])帯)でその(?:動き|プレイ|立ち回り)はないわ' +
+  '|' + player + '(?:の' + role + ')?(?:が|は|って)?弱すぎて' + gap + benchmark + 'に負けてる' +
+  '|' + player + '(?:は|って)?' + role + '(?:辞め|やめ)た方がチームのため');
+
+const criticismPatterns = [criticism, indirect, derision, ...blame, ...rhetoric];
 
 export type Decision = 'personal' | 'attack' | 'preference' | null;
 export function decide(text: string, words: NgWord[], platform: Platform, mode: WatchMode,
@@ -120,9 +156,8 @@ export function decide(text: string, words: NgWord[], platform: Platform, mode: 
   const phrase = literal.normalize('NFKC');
   if ((options.insults && (insult.test(phrase) || hostile.test(phrase) || contempt.test(phrase) || exclusion.test(phrase)))
       || (options.demands && (demand.test(phrase) || noRight.test(phrase)))) return 'attack';
-  if (options.criticism && (criticism.test(phrase) || indirect.test(phrase)
-      || rhetoric.some(pattern => pattern.test(phrase)))) return 'preference';
+  if (options.criticism && criticismPatterns.some(pattern => pattern.test(phrase))) return 'preference';
   if ((options.orders && (order.test(phrase) || silence.test(phrase)))
-      || (options.ranking && ranking.test(phrase))) return 'preference';
+      || (options.ranking && (ranking.test(phrase) || rankFlame.some(pattern => pattern.test(phrase))))) return 'preference';
   return null;
 }
