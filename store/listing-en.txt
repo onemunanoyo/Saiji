@@ -1,11 +1,9 @@
-Saiji — Comment Filter
+Saiji — Comment filter
 
-Short description: Filter YouTube/Twitch comments with local rules and optional experimental AI for Japanese comments.
+Hide unwanted words and authors in your own view of YouTube and Twitch.
 
-Saiji helps you filter comments on YouTube and Twitch using NG words and muted users. Its optional on-device AI filter is an experiment designed for Japanese stream comments. UI translations do not imply AI support for other languages; accuracy outside Japanese has not been evaluated.
+Saiji checks your terms, muted authors, Japanese attack patterns and selected sales spam on your device. Three qualifying matches of your terms or standard attack patterns in the same viewing session within 15 minutes mute the author across that service for seven days. When only a display name is available, people sharing it can be muted together.
 
-AI is off by default. Enabling it can download about 650 MB of model files from Hugging Face; inference then runs locally with WebGPU or WASM. Comments are not uploaded. The model loads only when needed and is released when target tabs close or filtering is disabled. Saved model files remain cached.
+Choose additional Japanese patterns, suppress similar long posts, adjust Super Chat visibility or lock sending. The v1 AI filter and model downloads have been removed. Comment text is never uploaded by Saiji.
 
-AI may hide harmless comments and miss harmful ones. Comments may appear briefly before classification. Under heavy load, comments that exceed the queue limit stay visible; rule-based filtering continues. AI decisions do not automatically ban users. CPU inference can be slow and AI increases memory use while active.
-
-Chrome 120+ required. Not affiliated with YouTube, Twitch or Hugging Face.
+Filtering can miss or hide legitimate content. Checking can delay display and unreadable posts may stay hidden. Requires Chrome 120 or later. Unaffiliated with YouTube and Twitch.
