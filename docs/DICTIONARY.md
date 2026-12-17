@@ -62,3 +62,5 @@
 - [SudachiPy](https://github.com/WorksApplications/sudachi.rs/blob/develop/python/README.md)、[日本語投稿文の解析評価](https://aclanthology.org/2021.naacl-main.438/)、[Unicode 正規化の注意点](https://unicode.org/reports/tr15/)を表記の扱いに用いた。
 - [ライブチャットの文脈研究](https://aclanthology.org/2023.emnlp-main.55/)と[HateCheck](https://aclanthology.org/2021.acl-long.4/)を検証設計の参考にした。何を残すかは Saiji の要件で決める。
 - [Obscenity](https://github.com/jo3-l/obscenity)の例外処理、[Aho–Corasick の一致方式](https://docs.rs/aho-corasick/latest/aho_corasick/enum.MatchKind.html)、[日本語の不適切語リスト](https://github.com/MosasoM/inappropriate-words-ja)の選定方針を参照した。外部の語彙や実装の採用は未決。
+
+検証コマンドは [辞書開発の手順](DICTIONARY_LAB.md) を参照。
