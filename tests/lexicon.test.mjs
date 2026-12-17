@@ -36,3 +36,23 @@ test('missing, repeated, unknown or non-boolean predictions cannot inflate score
   for (const invalid of [predictions[1],{id:'bad',hide:true},{...predictions[0],hide:'false'}])
     assert.throws(()=>score(items,[invalid,...predictions.slice(1)]),/Invalid/);
 });
+
+test('all reviewed v0.1 patterns, objections and contrasts retain their display decisions', async()=>{
+  const {engine}=await import('../tools/dictionary/corpus.mjs');
+  const rules=await engine();
+  const items=cases().filter(item=>reviewed.has(item.pattern));
+  assert.equal(items.length,72);
+  for (const item of items) {
+    const actual=rules.classify(item.text,'youtube');
+    assert.equal(actual!=='pass',item.role!=='contrast',item.pattern+' '+item.role);
+  }
+});
+
+// Freeze only the reviewed subset. New exploratory patterns can expose misses.
+const reviewed=new Set([
+  'ability.degree','ability.question','aptitude.role','aptitude.talent','worth.noun','worth.need',
+  'hostility.death','hostility.vanish','withdrawal.retire','withdrawal.stream','ranking.other','ranking.self',
+  'blame.fault','blame.loss','silencing.quiet','silencing.voice','pressure.rush','pressure.start',
+  'exclusion.leave','exclusion.return','ridicule.praise','ridicule.professional',
+  'disqualification.right','disqualification.switch',
+]);

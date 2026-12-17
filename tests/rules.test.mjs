@@ -86,3 +86,23 @@ test('addressed expulsion and denial of the right to stream need a human target'
     'この配信者は雑魚狩りが上手い','お前の足手まといにならないようにする','その資格はない'])
     assert.equal(check(text,{orders:true,criticism:true,ranking:true}),null,text);
 });
+
+test('rhetorical criticism needs both parts and remains non-punitive', () => {
+  const options={criticism:true};
+  for (const text of [
+    '3年もやってそのレベルかよ','何時間プレイしてそれだけなの？','君ってここに居る意味ある？',
+    'あんた存在価値あるの？','むしろそこまで外すのは凄いな','逆にこんなに弱いのすげぇ',
+    'あの実力でプロ名乗れるの？','その立ち回りでよく偉そうにできるな',
+    'あんたには向いてないから他の職を探したらどう？','君には無理だし転職した方がいい',
+  ]) {
+    assert.equal(check(text,{}),null,text);
+    assert.equal(check(text,options),'preference',text);
+    assert.equal(check('「'+text+'」はやめよう',options),'preference',text);
+  }
+  for (const text of [
+    '何時間やってるの？','何年続けてそのレベルまで上達したの？','何年前だそれ？',
+    '君がここにいる意味あるよ','このチームが存在する意味あるの？','その腕前でプロになれるよ',
+    '逆にここまで粘るのすごいね','逆にすごいわ','別の仕事を探したら連絡するよ',
+    '君には無理しないでほしい','何年も練習して、今ではプロを名乗れるね',
+  ]) assert.equal(check(text,options),null,text);
+});

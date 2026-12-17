@@ -136,7 +136,7 @@
     "message": "引退・配信停止の強要、配信資格の否定"
   },
   "rule_criticism": {
-    "message": "相手を明示しない酷評（自虐を含む）"
+    "message": "酷評・反語・皮肉（自虐を含む）"
   },
   "rule_orders": {
     "message": "強い指示・催促・発言の制止"
