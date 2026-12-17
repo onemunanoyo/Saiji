@@ -1,6 +1,6 @@
 import { decide } from '../shared/rules';
 import type { FilterResult, FilterState, Platform } from '../shared/types';
-import { commentPart, getAuthorId, getMessageText, detectWatchMode, authorBanKey } from '../shared/selectors';
+import { commentPart, getAuthorId, getMessageText, detectWatchMode, authorBanKey, authorKeys } from '../shared/selectors';
 
 import { createRowTracker, messageId } from './filtered-count';
 
@@ -140,7 +140,7 @@ export function processElement(
   // v1.1 stored bare author IDs. Treat them as active on every service instead
   // of silently dropping existing mutes; new entries use the scoped key.
   const banned = authorId !== null &&
-    (state.bannedUsers.has(authorBanKey(platform, authorId)) || state.bannedUsers.has(authorId));
+    authorKeys(platform, authorId, el).some(key => state.bannedUsers.has(key));
   const snapshot = JSON.stringify([authorId, text]);
   const id = messageId(el, watchMode);
   const source = platform === 'youtube' ? new URLSearchParams(location.search).get('v') : location.pathname;
@@ -174,7 +174,7 @@ export function processElement(
   }
   if (authorId && !trackViolation(el, snapshot, id, true)) {
     // If the ID arrived after the first hide, remember it across seeks too.
-    if (watchMode === 'archive' && id && state.seenViolationKeys.size < 4096) {
+    if (id && state.seenViolationKeys.size < 4096) {
       const key = violationKey(el, platform, authorId, text);
       if (key) state.seenViolationKeys.add(key);
     }

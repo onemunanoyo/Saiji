@@ -53,6 +53,8 @@ function observeContainer(
   cleanups.push(guard.close);
   const firstHide = firstHideFor(platform, mode);
   const snapshots = new WeakMap<Element, string>();
+  const bodyUpdates = new Set<Element>();
+  const previous = new WeakMap<Element, {author: string | null; text: string}>();
   const collapsed = new WeakSet<Element>();
   const repeats = mode === 'live' && state.preferences.repeats ? createRepeats() : null;
   if (repeats) {
@@ -68,12 +70,21 @@ function observeContainer(
     }
     const author = getAuthorId(target, platform);
     const text = getMessageText(target, platform);
-    const snapshot = JSON.stringify([author, text, messageId(target, mode)]);
-    const changed = snapshots.get(target) !== snapshot;
+    const prior = previous.get(target);
+    // During recycling, metadata can change before the new body. Do not
+    // attribute the old text to the next author while the row is incomplete.
+    if (prior?.author && author && author !== prior.author && text === prior.text && !bodyUpdates.has(target)) {
+      guard.hold(target);
+      return false;
+    }
+    previous.set(target, {author, text});
+    const snapshot = JSON.stringify([author, text]);
+    const identity = JSON.stringify([snapshot, messageId(target, mode)]);
+    const changed = snapshots.get(target) !== identity;
     if (changed) {
       restoreRuleHidden(target as HTMLElement);
       collapsed.delete(target);
-      snapshots.set(target, snapshot);
+      snapshots.set(target, identity);
     }
     const result = filterElement(target, platform, state, onBan, mode, !scanning);
     let removed = result.removed;
@@ -151,10 +162,16 @@ function observeContainer(
       if (mutation.attributeName === 'class') {
         // Only a transition into/out of a row or body selector affects text.
         const classes = (mutation.oldValue || '') + ' ' + (mutation.target as Element).className;
-        if (!/(?:^|\s)(?:chat-line__message(?:-body)?|vod-message|text-fragment|mention-fragment)(?:\s|$)/.test(classes)) continue;
+        if (!/(?:^|\s)(?:chat-line__message(?:--?body)?|vod-message|text-fragment|mention-fragment)(?:\s|$)/.test(classes)) continue;
       }
       const existing = containingComment(mutation.target);
-      if (existing) queue(existing);
+      if (existing) {
+        queue(existing);
+        const parent = mutation.target instanceof Element ? mutation.target : mutation.target.parentElement;
+        if (mutation.type !== 'attributes' && parent?.closest('#message, #content-text, .text-fragment, .chat-line__message--body, [data-a-target="chat-line-message-body"]')) {
+          bodyUpdates.add(existing);
+        }
+      }
       for (const node of mutation.addedNodes) {
         // Live chat elements belong to the iframe's DOM realm.
         if (node.nodeType !== 1) continue;
@@ -171,6 +188,7 @@ function observeContainer(
     guard.prune();
     for (const element of pending) if (container.contains(element)) apply(element);
     pending.clear();
+    bodyUpdates.clear();
   });
   observers.push(observer);
   observer.observe(container, {
@@ -179,7 +197,7 @@ function observeContainer(
     characterData: true,
     attributes: true,
     attributeOldValue: platform === 'twitch',
-    attributeFilter: ['href', 'data-a-user', 'style', 'id', 'data-message-id', 'data-timestamp-ms', 'author-type', 'type', 'data-badge', 'alt',
+    attributeFilter: ['href', 'data-a-user', 'style', 'id', 'data-message-id', 'data-timestamp-ms', 'data-comment-id', 'data-a-target', 'data-author-id', 'author-type', 'type', 'data-badge', 'alt',
       ...(platform === 'twitch' ? ['class'] : [])],
   });
   console.info(`[Saiji] Observer マウント完了 (${platform} / ${mode})`);

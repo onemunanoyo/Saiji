@@ -56,6 +56,12 @@ jobs:
           npm run package:store
           npm test
 
+      - name: Exercise v2 in Chromium with local chat fixtures
+        if: github.event_name == 'pull_request'
+        run: |
+          npm exec -- playwright install --with-deps chromium
+          node tools/chat-smoke.mjs --v2
+
       - name: Zip extension
         if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
         working-directory: dist

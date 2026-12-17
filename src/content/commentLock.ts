@@ -74,11 +74,18 @@ function applyToElements(doc: Document | null, platform: Platform): void {
   }
 }
 
+let releaseCapture: (() => void) | undefined;
+
 export function mountCommentLock(platform: Platform): void {
   dismountCommentLock();
 
   const chatDocument = getChatDocument(platform);
   if (!chatDocument) return;
+  const capture = (event: KeyboardEvent) => {
+    if (event.target instanceof Element && event.target.closest(LOCK_SELECTORS[platform].input)) blockEnter(event);
+  };
+  chatDocument.addEventListener?.('keydown', capture, true);
+  releaseCapture = () => chatDocument.removeEventListener?.('keydown', capture, true);
   const refresh = () => applyToElements(chatDocument, platform);
   rerenderObserver = new MutationObserver(refresh);
   rerenderObserver.observe(document, observeOptions);
@@ -86,6 +93,8 @@ export function mountCommentLock(platform: Platform): void {
 }
 
 export function dismountCommentLock(): void {
+  releaseCapture?.();
+  releaseCapture = undefined;
   rerenderObserver?.disconnect();
   rerenderObserver = null;
   for (const button of lockedButtons) removeButtonLock(button);

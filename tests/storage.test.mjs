@@ -117,3 +117,19 @@ test('automatic mutes expire independently after seven days, manual and old entr
   assert.deepEqual(db.bannedIds, ['old','manual']);
   assert.deepEqual(db.autoMutes, []);
 });
+
+test('upgrade only fills missing keys and never reclassifies later mutes', async () => {
+  const original = { ngWords: [' old ', { future: true }], bannedIds: ['old'],
+    filterEnabled: false, commentLockEnabled: true };
+  const data = structuredClone(original);
+  mockStorage(data);
+  chrome.storage.local.set = async patch => Object.assign(data, structuredClone(patch));
+  await storage.initializeStorage();
+  for (const [key, value] of Object.entries(original)) assert.deepEqual(data[key], value);
+  assert.deepEqual(data.legacyMutes, ['old']);
+  data.bannedIds.push('new');
+  data.superChat = 'hidden';
+  await storage.initializeStorage();
+  assert.deepEqual(data.legacyMutes, ['old']);
+  assert.equal(data.superChat, 'hidden');
+});

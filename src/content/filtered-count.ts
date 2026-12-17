@@ -3,8 +3,10 @@ import type { Platform, WatchMode } from '../shared/types';
 // Live DOM ids often identify reusable slots. Only a message-specific
 // attribute is reliable there. Replays also expose IDs on the row itself.
 export function messageId(row: Element, mode: WatchMode): string {
-  if (mode === 'normal') return '';
-  return row.getAttribute('data-message-id') || (mode === 'archive' ? row.id : '') || '';
+  if (mode === 'normal') return row.getAttribute('data-comment-id') || '';
+  const stable = row.getAttribute('data-message-id');
+  if (stable) return 'message:' + stable;
+  return mode === 'archive' && row.id ? 'slot:' + row.id : '';
 }
 
 // Both strikes and statistics must see intermediate ordinary messages, not
@@ -13,7 +15,8 @@ export function createRowTracker() {
   const rows = new WeakMap<Element, { snapshot: string; id: string; counted: boolean }>();
   return (row: Element, snapshot: string, id: string, count: boolean): boolean => {
     const previous = rows.get(row);
-    const same = previous && (id && previous.id
+    const upgraded = previous?.id.startsWith('slot:') && id.startsWith('message:');
+    const same = previous && (id && previous.id && !upgraded
       ? id === previous.id
       : snapshot === previous.snapshot);
     const already = Boolean(same && previous.counted);
@@ -22,8 +25,8 @@ export function createRowTracker() {
   };
 }
 
-// Popup statistics have a different lifetime from the 15-minute violation
-// counter. Keep only the current recording's IDs, across seeks and remounts.
+// Keep stable IDs for the current source. Weak row identity also survives a
+// route switch while the old video remains mounted.
 export function createFilteredCounter() {
   let track = createRowTracker();
   const messages = new Set<string>();
@@ -36,16 +39,17 @@ export function createFilteredCounter() {
     const key = platform + ':' + video;
     if (recording !== key) {
       messages.clear();
-      track = createRowTracker();
+      if (platform === 'twitch') track = createRowTracker();
       recording = key;
     }
 
     return (row: Element, snapshot: string, count = true): boolean => {
       const id = messageId(row, mode);
       const first = track(row, snapshot, id, count);
-      if (count && mode === 'archive' && id) {
-        if (messages.has(id)) return false;
-        messages.add(id);
+      if (count && id) {
+        const key = mode + ':' + id;
+        if (messages.has(key) || messages.size >= 65536) return false;
+        messages.add(key);
       }
       return first;
     };
