@@ -20,3 +20,29 @@ npm run dictionary:compare -- --base v2 --sample 30
 ## 採用判断
 
 一致数は正解数を示さない。初期遮断への昇格例と通過に戻る例を優先して確認する。話者、対象、述語、引用、否定、自己言及、ゲームの実況を確認し、判断不能を分ける。反例は別の合成文に置き換えて tests/rules.test.mjs に追加する。偏りのある抽出結果から全体の精度を計算しない。
+
+## 候補を探す
+
+開発者が任意で使う。Python 環境を拡張機能に含めない。
+
+```sh
+python3 -m venv logs/dictionary-env
+logs/dictionary-env/bin/python -m pip install -r tools/dictionary/requirements.txt
+npm run dictionary:mine -- --python logs/dictionary-env/bin/python
+npm run dictionary:mine -- --python logs/dictionary-env/bin/python 配信するな 死ね 引退し
+```
+
+引数は正規表現ではなく、調べたい表記そのもの。省略時は mine.mjs の起点語を使う。compare と同じ --repo と --ref を利用できる。該当投稿をローカルで Sudachi の分割モード A に渡し、原文の語形を保つ。各起点の初出を投稿ごとに一度だけ調べる。複数の起点に一致する投稿があるので合算しない。1,024 文字を超える該当投稿は解析を省き skipped に記録する。
+
+出力先は Git 管理外の logs/dictionary-*/patterns.json。投稿の断片を含むため、ファイルは公開しない。hits はサービス・起点別の件数。results の top は「断片、投稿数、配信数、最多の1配信の件数」で、複数配信に現れた上位20件を載せる。
+
+| feature | 確認する情報 |
+|---|---|
+| left / right | 直前・直後の最大3文字。対象や活用の続きを探す |
+| suffix3@1 | 起点の末尾1文字と後続2文字。2〜4文字の各窓を生成する |
+| morph | 起点末尾を含む語の前1語から後2語までの表層形 |
+| pos | 同じ語の品詞と活用形 |
+
+語が命令形に見えても、続く助動詞や条件節、別の語の一部である可能性がある。出現数で自動採用しない。例えば「配信するな」の直後の「ら」を確認し、「配信するなら」を残すテストを書く。
+
+合成データで解析環境を検証するには `logs/dictionary-env/bin/python tools/dictionary/check_mining.py` を実行する。
