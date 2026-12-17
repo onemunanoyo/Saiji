@@ -130,16 +130,16 @@
     "message": "명백한 공격은 기본적으로 숨깁니다. 혹평, 지시, 비교 필터만으로는 위반 횟수가 늘지 않습니다."
   },
   "rule_insults": {
-    "message": "직접적인 모욕과 적대적인 명령 (일본어)"
+    "message": "직접적인 모욕과 퇴장 요구, 적대적인 명령 (일본어)"
   },
   "rule_demands": {
-    "message": "은퇴 또는 방송 중단 강요 (일본어)"
+    "message": "은퇴·방송 중단 강요 및 방송 자격 부정 (일본어)"
   },
   "rule_criticism": {
     "message": "자기 비하를 포함한 혹평"
   },
   "rule_orders": {
-    "message": "강한 지시 및 재촉"
+    "message": "강한 지시와 재촉, 발언 제지"
   },
   "rule_ranking": {
     "message": "실력 비교 및 과시"
