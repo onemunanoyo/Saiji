@@ -136,7 +136,7 @@
     "message": "Demands to quit or denials of the right to stream in Japanese"
   },
   "rule_criticism": {
-    "message": "Harsh criticism, including self-deprecation"
+    "message": "Harsh criticism and sarcasm, including self-deprecation"
   },
   "rule_orders": {
     "message": "Forceful orders and silencing"

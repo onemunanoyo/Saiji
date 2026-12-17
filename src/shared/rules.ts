@@ -66,6 +66,26 @@ const indirect = new RegExp('(?:こいつ|コイツ)(?:は|って)?' + gap + emp
 const silence = new RegExp('(?:^|[ 「『【(、,。!?]|' + addressed + ')(?:もう|二度と|2度と|ずっと)?' +
   '(?:喋るな|しゃべるな|話すな|黙ってろ|黙っとけ|口出すな|口出しするな)' + imperative +
   '|(?:^|[ 「『【(、,。!?])(?:' + neverReturn + '|' + leave + ')' + imperative);
+// Rhetorical questions require both a premise and a belittling conclusion.
+// Do not skip an arbitrary clause or infer mockery from a question mark.
+const shortfall = new RegExp('(?:何|[0-9]{1,5})(?:年|時間|ヶ月|か月|試合)(?:も|間)?' +
+  '(?:練習して|練習してきて|やって|やってきて|プレイして|続けて)' + gap +
+  '(?:その程度|そのレベル|その腕前|そのざま|それだけ|それ)' +
+  '(?:なの|かよ|だけか|か|なん|なんか|ですか|[?])' + end);
+const relevance = new RegExp(person + '(?:が|って|の)?(?:ここに|この枠に)?' +
+  '(?:いる意味|居る意味|いる価値|存在価値)(?:なんて|って|が)?' +
+  '(?:ある(?:の|ん|んか|わけ)?[?]|ある(?:のかよ|わけない)|ない(?:だろ|よな))' + end);
+const sarcasticPraise = new RegExp('(?:逆に|むしろ)' + gap + '(?:ここまで|そこまで|こんなに|あそこまで)' +
+  '(?:下手|へた|ヘタ|下手くそ|弱い|ミスする|外す|負ける)(?:なの|なこと|の|のは|のも|って|とは)' +
+  gap + '(?:すごい|凄い|すげえ|すげぇ|天才)(?:ね|な|わ|だな)?' + end);
+const mockTitle = new RegExp('(?:その|あの|そんな|あんな)(?:腕|腕前|実力|プレイ|成績|立ち回り|エイム|ダメージ量)で' +
+  gap + '(?:よく|よくも)?(?:プロ(?:を)?名乗れる|プロ(?:ですか|なの)|偉そうにできる)' +
+  '(?:ね|な|の|よな|んだね)?' + end);
+const dismissiveAdvice = new RegExp(person + '(?:に(?:は)?|は)' + gap +
+  '(?:無理|無理だ|向いてない|向いていない|才能がない)(?:から|し|んだから)' + gap +
+  '(?:(?:別の|他の|違う)(?:仕事|職)(?:を)?探し|転職し|配信(?:を)?やめ)' +
+  '(?:たら|たほうがいい|た方がいい)(?:どう|どうですか)?' + end);
+const rhetoric = [shortfall, relevance, sarcasticPraise, mockTitle, dismissiveAdvice];
 // Optional rules never create strikes. Keep the direction of the comparison:
 // a first-person subject boasts, a first-person benchmark can be praise.
 const criticism = new RegExp(lowSkill +
@@ -100,7 +120,9 @@ export function decide(text: string, words: NgWord[], platform: Platform, mode: 
   const phrase = literal.normalize('NFKC');
   if ((options.insults && (insult.test(phrase) || hostile.test(phrase) || contempt.test(phrase) || exclusion.test(phrase)))
       || (options.demands && (demand.test(phrase) || noRight.test(phrase)))) return 'attack';
-  if ((options.criticism && (criticism.test(phrase) || indirect.test(phrase))) || (options.orders && (order.test(phrase) || silence.test(phrase)))
+  if (options.criticism && (criticism.test(phrase) || indirect.test(phrase)
+      || rhetoric.some(pattern => pattern.test(phrase)))) return 'preference';
+  if ((options.orders && (order.test(phrase) || silence.test(phrase)))
       || (options.ranking && ranking.test(phrase))) return 'preference';
   return null;
 }
