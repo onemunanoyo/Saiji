@@ -128,6 +128,7 @@ export function processElement(
     onBan: (authorId: string) => void,
     watchMode = detectWatchMode(),
     fresh = true,
+    deferLive = false,
 ): FilterResult {
   if (!state.filterEnabled) {
     return { removed: false, reason: null, authorId: null };
@@ -144,6 +145,12 @@ export function processElement(
   const snapshot = JSON.stringify([authorId, text]);
   const id = messageId(el, watchMode);
   const source = platform === 'youtube' ? new URLSearchParams(location.search).get('v') : location.pathname;
+  const stream = JSON.stringify([platform, source]);
+  if (state.violationSource !== stream) {
+    state.violationSource = stream;
+    state.seenViolationKeys.clear();
+    state.violationCounter.clear();
+  }
   const scope = JSON.stringify([watchMode, source, authorId]);
   if (banned) {
     // Unmuting rescans existing rows. Never turn muted history into new strikes.
@@ -172,23 +179,19 @@ export function processElement(
     if (key) rememberViolation(state, key);
     return { removed: true, reason, authorId };
   }
-  if (authorId && !trackViolation(el, snapshot, id, true)) {
-    // If the ID arrived after the first hide, remember it across seeks too.
-    if (id && state.seenViolationKeys.size < 4096) {
-      const key = violationKey(el, platform, authorId, text);
-      if (key) state.seenViolationKeys.add(key);
+  // Missing replay time is pending, not an already counted violation.
+  const time = eventTime(el, watchMode);
+  if (!authorId || time === null) return { removed: true, reason, authorId };
+  const commitStrike = () => {
+    if (state.violationSource !== stream || !trackViolation(el, snapshot, id, true)) return;
+    const key = authorBanKey(platform, authorId);
+    if (!state.bannedUsers.has(key) && strike(state.violationCounter, scope, time)) {
+      state.bannedUsers.add(key);
+      onBan(key);
     }
-    return { removed: true, reason, authorId };
-  }
-  if (authorId) {
-    const key = violationKey(el, platform, authorId, text);
-    if (key && !rememberViolation(state, key)) return { removed: true, reason, authorId };
-    const time = eventTime(el, watchMode);
-    if (time !== null && strike(state.violationCounter, scope, time)) {
-      state.bannedUsers.add(authorBanKey(platform, authorId));
-      onBan(authorBanKey(platform, authorId));
-    }
-  }
-
+  };
+  if (deferLive && !id && watchMode === 'live') return { removed: true, reason, authorId, commitStrike };
+  const key = violationKey(el, platform, authorId, text);
+  if (!key || rememberViolation(state, key)) commitStrike();
   return { removed: true, reason, authorId };
 }

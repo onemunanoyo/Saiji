@@ -221,8 +221,12 @@ async function runSmoke() {
       for (let i = 0; i < 3; i++) document.querySelector('#messages').insertAdjacentHTML('beforeend',
         '<div class="chat-line__message" data-a-user="alice"><span class="mention-fragment" data-a-user="bob">@bob</span><span class="text-fragment">BAD' + i + '</span></div>');
     });
-    await sleep(500);
-    const ids = await swEval(async () => (await chrome.storage.local.get('bannedIds')).bannedIds);
+    // Wait for ID-less live rows and the worker's serialized storage writes.
+    let ids = [];
+    for (let i=0;i<30 && !ids.length;i++) {
+      await sleep(50);
+      ids = await swEval(async () => (await chrome.storage.local.get('bannedIds')).bannedIds);
+    }
     check('mention: only the writer is banned', isDeepStrictEqual(ids, ['twitch\u001falice']), ids);
   });
   await setStorage({ bannedIds: [], ngWords: [{ word: 'ALPHAWORD', platform: 'both' }] });
@@ -497,7 +501,11 @@ async function runSmoke() {
       await page.evaluate(text => { document.querySelector('#late span').textContent = text; }, text);
       await sleep(150);
     }
-    const result = await stats();
+    let result = await stats();
+    for (let i=0;i<30 && !result.bannedIds.length;i++) {
+      await sleep(50);
+      result = await stats();
+    }
     check('live reuse: three strikes despite identical NG text', result.sessionFiltered === 3 &&
       result.bannedIds.includes('twitch\u001factor'), result);
   });
@@ -805,6 +813,39 @@ async function runPaidIdentity() {
   });
 }
 
+async function runStrikeTiming() {
+  const stats = () => swEval(()=>chrome.storage.local.get(['sessionFiltered','bannedIds']));
+  for (const replay of [false,true]) {
+    await resetStorage();
+    await setStorage({ngWords:[{word:'BAD',platform:'both'}],sessionFiltered:0});
+    await withPage('https://www.twitch.tv/'+(replay?'videos/123':'fixture'),300,async page=>{
+      for (let i=0;i<3;i++) {
+        await page.evaluate(({replay,i})=>{
+          const row=document.createElement('div');
+          row.className='chat-line__message';
+          row.dataset.aUser='actor';
+          row.id='test-'+i;
+          if (replay) row.dataset.messageId='unique'+i;
+          row.innerHTML='<span class="text-fragment">BAD</span>';
+          document.querySelector('#messages').append(row);
+        },{replay,i});
+        if (!i) check('hidden while waiting for '+(replay?'time':'ID'), !await isVisible(page,'#test-0'));
+        await page.locator('#test-'+i).evaluate((el,{replay,i})=>{
+          if (replay) el.dataset.timestampMs=String(i*1000);
+          else el.dataset.messageId='single-id';
+        },{replay,i});
+      }
+      await sleep(650);
+      const result=await stats();
+      if (replay) check('late timestamps count distinct replay strikes',result.sessionFiltered===3 &&
+        result.bannedIds.includes('twitch\u001factor'),result);
+      else check('one late live ID across three rows counts once',result.sessionFiltered===1 &&
+        result.bannedIds.length===0,result);
+    });
+  }
+  await resetStorage();
+}
+
 async function runIdentity() {
   await resetStorage();
   await setStorage({ngWords:[{word:'BAD',platform:'both'}],sessionFiltered:0,commentLockEnabled:true});
@@ -977,7 +1018,7 @@ async function runVisibility() {
 const quick = process.argv.includes('--v2');
 const flowOnly = process.argv.includes('--flow');
 try {
-  if (!flowOnly) { await runVisibility(); await runPaid(); await runSpam(); await runIdentity(); await runPaidIdentity(); await runRowReadiness(); }
+  if (!flowOnly) { await runVisibility(); await runPaid(); await runSpam(); await runIdentity(); await runStrikeTiming(); await runPaidIdentity(); await runRowReadiness(); }
   if (!flowOnly && !quick) await runSmoke();
   if (!quick) await runChatFlow({
     context, setStorage, check,

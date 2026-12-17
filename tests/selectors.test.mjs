@@ -237,3 +237,22 @@ test('rescans and preferences never turn old posts into a ban', () => {
   }
   assert.equal(settings.violationCounter.size,0);
 });
+
+test('a full violation history does not disable strikes on the next stream (#121)', t => {
+  const original = globalThis.location;
+  t.after(() => { globalThis.location = original; });
+  globalThis.location = new URL('https://www.twitch.tv/old');
+  const settings = state('BAD');
+  const bans = [];
+  function post(id, fresh) {
+    const {line} = twitchMessage({body:'BAD'});
+    line.getAttribute = key => key === 'data-message-id' ? id : null;
+    filter.processElement(line, 'twitch', settings, key => bans.push(key), 'live', fresh);
+  }
+  for (let i=0;i<4096;i++) post('old'+i, false);
+  assert.equal(settings.seenViolationKeys.size, 4096);
+  globalThis.location.pathname = '/new';
+  for (let i=0;i<3;i++) post('new'+i, true);
+  assert.equal(settings.seenViolationKeys.size, 3);
+  assert.deepEqual(bans, ['twitch\u001fuser_name']);
+});

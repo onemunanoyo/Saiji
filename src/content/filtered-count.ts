@@ -43,8 +43,7 @@ export function createFilteredCounter() {
       recording = key;
     }
 
-    return (row: Element, snapshot: string, count = true): boolean => {
-      const id = messageId(row, mode);
+    return (row: Element, snapshot: string, count = true, id = messageId(row, mode)): boolean => {
       const first = track(row, snapshot, id, count);
       if (count && id) {
         const key = mode + ':' + id;

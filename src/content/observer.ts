@@ -73,6 +73,13 @@ function observeContainer(
     const timer = window.setInterval(() => live.repeats.prune(Date.now()), 5000);
     cleanups.push(() => clearInterval(timer));
   }
+  // Only the accounting waits. A provisional hide is just as invisible as
+  // a final one. Reusing the row for a different body settles the old post.
+  const provisional = new Map<Element, { snapshot: string; timer: number; commit: () => void }>();
+  cleanups.push(() => {
+    for (const entry of provisional.values()) clearTimeout(entry.timer);
+    provisional.clear();
+  });
   let scanning = true;
   const applyRow = (target: Element) => {
     target.removeAttribute('data-saiji-copy');
@@ -93,13 +100,21 @@ function observeContainer(
     }
     previous.set(target, {author, text});
     const snapshot = JSON.stringify([author, text]);
-    const identity = JSON.stringify([snapshot, messageId(target, mode)]);
+    const id = messageId(target, mode);
+    const identity = JSON.stringify([snapshot, id]);
+    const waiting = provisional.get(target);
+    if (waiting && (id || waiting.snapshot !== snapshot)) {
+      clearTimeout(waiting.timer);
+      provisional.delete(target);
+      if (waiting.snapshot !== snapshot) waiting.commit();
+    }
     const changed = snapshots.get(target) !== identity;
     if (changed) {
       restoreRuleHidden(target as HTMLElement);
       snapshots.set(target, identity);
     }
-    const result = filterElement(target, platform, state, onBan, mode, !scanning);
+    const defer = platform === 'twitch' && mode === 'live' && !id && !scanning;
+    const result = filterElement(target, platform, state, onBan, mode, !scanning, defer);
     let removed = result.removed;
     if (!removed && mode !== 'normal') {
       const exempt = isChannelNotice(target, platform) || target.matches('yt-live-chat-paid-message-renderer');
@@ -107,7 +122,6 @@ function observeContainer(
       let collapsed = false;
       if (live && !exempt && author && text) {
         const last = live.rows.get(target);
-        const id = messageId(target, mode);
         // A late ID enriches an existing message. Only two distinct known
         // IDs can establish a new post with otherwise identical content.
         const same = last && last.snapshot === snapshot && (!id || !last.id || last.id === id);
@@ -121,10 +135,23 @@ function observeContainer(
     }
     if (result.removed) live?.rows.delete(target);
     const count = () => {
-      if (firstHide(target, snapshot)) onFiltered();
+      if (firstHide(target, snapshot, true, id)) onFiltered();
+      result.commitStrike?.();
     };
-    if (removed) count();
+    if (removed && defer) {
+      if (!provisional.has(target)) {
+        const timer = window.setTimeout(() => {
+          provisional.delete(target);
+          count();
+        }, 500);
+        provisional.set(target, { snapshot, timer, commit: count });
+      }
+    } else if (removed) count();
     else {
+      if (waiting) {
+        clearTimeout(waiting.timer);
+        provisional.delete(target);
+      }
       if (getMessageText(target, platform)) firstHide(target, snapshot, false);
     }
     guard.resolve(target);
@@ -184,7 +211,7 @@ function observeContainer(
       if (mutation.attributeName === 'class') {
         // Only a transition into/out of a row or body selector affects text.
         const classes = (mutation.oldValue || '') + ' ' + (mutation.target as Element).className;
-        if (!/(?:^|\s)(?:chat-line__message(?:--?body)?|vod-message|text-fragment|mention-fragment|link-fragment)(?:\s|$)/.test(classes)) continue;
+        if (!/(?:^|\s)(?:chat-line__message(?:--?body)?|vod-message|text-fragment|mention-fragment|link-fragment|vod-message__timestamp)(?:\s|$)/.test(classes)) continue;
       }
       const existing = containingComment(mutation.target);
       if (existing) {
@@ -219,7 +246,7 @@ function observeContainer(
     characterData: true,
     attributes: true,
     attributeOldValue: platform === 'twitch',
-    attributeFilter: ['href', 'data-a-user', 'style', 'id', 'data-message-id', 'data-timestamp-ms', 'data-comment-id', 'data-a-target', 'data-author-id', 'author-type', 'type', 'data-badge', 'alt',
+    attributeFilter: ['href', 'data-a-user', 'style', 'id', 'data-message-id', 'data-timestamp-ms', 'datetime', 'data-comment-id', 'data-a-target', 'data-author-id', 'author-type', 'type', 'data-badge', 'alt',
       ...(platform === 'twitch' ? ['class'] : [])],
   });
   console.info(`[Saiji] Observer マウント完了 (${platform} / ${mode})`);

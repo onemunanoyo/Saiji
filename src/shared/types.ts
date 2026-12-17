@@ -55,6 +55,7 @@ export type Platform = 'youtube' | 'twitch';
 export type FilterReason = 'ng_word' | 'preference' | 'attack' | 'blacklisted';
 
 export interface FilterResult {
+  commitStrike?: () => void;
   removed:  boolean;
   reason:   FilterReason | null;
   authorId: string | null;
@@ -62,6 +63,7 @@ export interface FilterResult {
 
 // ── FilterState（content_script のメモリ状態）────────────
 export interface FilterState {
+  violationSource?: string;
   preferences: Preferences;
   ngWords:          NgWord[];   // string[] → NgWord[]
   bannedUsers:      Set<string>;
