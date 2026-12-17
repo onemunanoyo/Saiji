@@ -82,3 +82,16 @@ npm run dictionary:benchmark -- logs/predictions.json
 use と objection を陽性、contrast を陰性とする。結果には使用例と制止例の見逃し、対照例の巻き込みを分類別に記録する。陽性が全体の 2/3 なので全非表示でも F1 は 0.8 になる。陽性と陰性の正解率を同じ重みで平均した balancedAccuracy と誤りの内訳も比較する。全非表示の balancedAccuracy は 0.5。
 
 公開された開発用の作例は辞書作成側に有利になり得る。公平な最終評価では調整に使わない未公開の別配信を用意し、両方式の出力を見る前に正解と保留条件を決める。引用を含め同じ文型の派生例は同じ分割に入れる。速度は同一端末・同一入力で別途測定する。
+
+## 合成チャットと配信の差を確認する
+
+ローカルの多言語有害表現分類データ v1 を任意で使える。既定の入力先はリポジトリ外の `../dataset/data`。別の場所なら `--dir` を指定する。データは配布物や CI に含めない。
+
+```sh
+npm run dictionary:synthetic -- --base v2 --split train
+npm run dictionary:synthetic -- --base v2 --split dev
+```
+
+train.jsonl の日本語行から候補を探し、dev.jsonl は調整の確認に使う。比較用の test.jsonl は読み込まない。各行の lang、text、split、is_harmful と、陽例なら label、負例なら near_label と hard_negative_type を使用する。出力は logs/dictionary-*/synthetic.json。入力とルールのハッシュ、ラベル別の判定遷移を保存する。
+
+positive と negative は元資料の分類。引用・制止・作品内の台詞も非表示にしたいときは、quoted_report、counter_speech、fiction を個別に点検する。元資料には個人情報や宣伝など言語辞書の対象外の分類もある。全ラベルの一致率を実配信の精度として扱わない。文型の増加とテンプレートの単なる反復を分け、配信の dictionary:compare と作例の dictionary:benchmark も実行する。

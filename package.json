@@ -15,7 +15,8 @@
     "dictionary:compare": "node tools/dictionary/compare.mjs",
     "dictionary:mine": "node tools/dictionary/mine.mjs",
     "dictionary:review": "node tools/dictionary/review.mjs",
-    "dictionary:benchmark": "node tools/dictionary/benchmark.mjs"
+    "dictionary:benchmark": "node tools/dictionary/benchmark.mjs",
+    "dictionary:synthetic": "node tools/dictionary/synthetic.mjs"
   },
   "devDependencies": {
     "@types/chrome": "^0.0.268",
