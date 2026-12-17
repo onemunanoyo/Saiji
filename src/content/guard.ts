@@ -1,5 +1,5 @@
 import type { Platform, WatchMode } from '../shared/types';
-import { commentPart } from '../shared/selectors';
+import { commentPart, getAuthorId } from '../shared/selectors';
 
 export function readable(row: Element, platform: Platform, mode: WatchMode): boolean {
   if (mode === 'normal') {
@@ -8,10 +8,10 @@ export function readable(row: Element, platform: Platform, mode: WatchMode): boo
     return !row.querySelector(':scope > #comment-container') && !!row.querySelector('#replies');
   }
   if (platform === 'twitch') {
-    return !!row.querySelector('[data-a-target="chat-line-message-body"], .chat-line__message-body, .chat-line__message--body, .text-fragment, .mention-fragment, img.chat-image');
+    return !!row.querySelector('[data-a-target="chat-line-message-body"], .chat-line__message-body, .chat-line__message--body, .text-fragment, .mention-fragment, .link-fragment, img.chat-image');
   }
   if (row.matches('yt-live-chat-text-message-renderer, yt-live-chat-paid-message-renderer')) {
-    return !!row.querySelector('#message');
+    return !!getAuthorId(row, platform) && !!row.querySelector('#message');
   }
   // Known service notices / non-text events. Unknown text stays covered.
   return !!row.querySelector('#message') || row.matches('yt-live-chat-viewer-engagement-message-renderer, yt-live-chat-paid-sticker-renderer, yt-live-chat-membership-item-renderer, yt-live-chat-mode-change-message-renderer') || !row.textContent?.trim();
@@ -20,6 +20,7 @@ export function readable(row: Element, platform: Platform, mode: WatchMode): boo
 // Each list owns its own queue and status. A partially assembled message
 // delays later chat until it is ready or isolated as an unreadable row.
 export function createGuard(container: Element, mode: WatchMode) {
+  if (mode !== 'normal') container.setAttribute('data-saiji-list', '');
   const waiting = new Map<Element, number>();
   const delayed = new Set<Element>();
   const notice = document.createElement('div');
@@ -69,6 +70,7 @@ export function createGuard(container: Element, mode: WatchMode) {
     flush();
   }
   function close() {
+    container.removeAttribute('data-saiji-list');
     for (const timer of waiting.values()) clearTimeout(timer);
     notice.remove();
     container.querySelectorAll('[data-saiji-ready], [data-saiji-pending]').forEach(row => {

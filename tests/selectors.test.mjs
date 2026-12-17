@@ -30,7 +30,7 @@ function twitchMessage({ body = 'sample message', username = 'user_name', bodySe
       return null;
     },
     querySelectorAll(selector) {
-      if (selector === '.text-fragment, .mention-fragment') {
+      if (selector === '.text-fragment, .mention-fragment, .link-fragment') {
         return bodySelector ? [] : [{ textContent: body }];
       }
       return [];

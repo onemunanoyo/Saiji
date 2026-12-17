@@ -746,6 +746,42 @@ async function runSmoke() {
   });
 }
 
+async function runRowReadiness() {
+  await resetStorage();
+  await setStorage({ngWords:[{word:'BAD',platform:'both'}], bannedIds:['youtube\u001fblocked']});
+  await withPage('https://www.youtube.com/live_chat?v=order', 300, async page => {
+    await page.evaluate(() => {
+      document.querySelector('#footer').insertAdjacentHTML('beforeend','<div id="items"><button id="extra">menu</button></div>');
+      document.querySelector('#items').insertAdjacentHTML('beforeend',
+        '<yt-live-chat-text-message-renderer id="partial"><span id="message">private</span></yt-live-chat-text-message-renderer>');
+    });
+    await sleep(250);
+    check('unrelated menu visible while author pending', await isVisible(page,'#extra') && !await isVisible(page,'#partial'));
+    await page.locator('#partial').evaluate(el=>el.insertAdjacentHTML('afterbegin','<b id="author-name">blocked</b>'));
+    check('late muted author remains hidden', !await isVisible(page,'#partial'));
+    await page.locator('[data-probe=m2]').evaluate(el=>el.dataset.authorId='UC123');
+    check('channel metadata completes the same row',await isVisible(page,'[data-probe=m2]'));
+  });
+  await resetStorage();
+  await setStorage({ngWords:[{word:'BAD',platform:'both'}]});
+  await withPage('https://www.twitch.tv/fixture',300,async page=>{
+    await page.evaluate(()=>{
+      const list=document.querySelector('#messages');
+      for(let i=0;i<3;i++) list.insertAdjacentHTML('beforeend',
+        '<div class="chat-line__message" data-message-id="id'+i+'"><span class="chat-line__message--body"><b data-a-user="target">@target</b> BAD</span></div>');
+      list.insertAdjacentHTML('beforeend',
+        '<div id="wrapped"><div class="chat-line__message" data-a-user="x"><span class="text-fragment">OK</span></div></div>'+
+        '<div class="chat-line__message" id="link"><span class="text-fragment">see </span><a class="link-fragment">https://example.org/BAD</a></div>'+
+        '<div class="chat-line__message" id="sales"><span class="text-fragment">フォロワー販売中 </span><a class="link-fragment">https://example.org</a></div>');
+    });
+    await page.locator('#wrapped>div').evaluate(el=>{el.dataset.aUser='y';el.querySelector('span').textContent='OK';});
+    await sleep(300);
+    check('mention in alternate body never charged',await swEval(async()=>!(await chrome.storage.local.get('bannedIds')).bannedIds.length));
+    check('links participate in both rules',!await isVisible(page,'#sales') && !await isVisible(page,'#link'));
+    check('same greeting on a wrapped line',await isVisible(page,'#wrapped>div'));
+  });
+}
+
 async function runIdentity() {
   await resetStorage();
   await setStorage({ngWords:[{word:'BAD',platform:'both'}],sessionFiltered:0,commentLockEnabled:true});
@@ -908,7 +944,7 @@ async function runVisibility() {
 const quick = process.argv.includes('--v2');
 const flowOnly = process.argv.includes('--flow');
 try {
-  if (!flowOnly) { await runVisibility(); await runPaid(); await runSpam(); await runIdentity(); }
+  if (!flowOnly) { await runVisibility(); await runPaid(); await runSpam(); await runIdentity(); await runRowReadiness(); }
   if (!flowOnly && !quick) await runSmoke();
   if (!quick) await runChatFlow({
     context, setStorage, check,
