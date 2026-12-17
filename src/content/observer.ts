@@ -1,3 +1,4 @@
+import { observePaidCopies } from './superchat';
 import { createGuard, readable } from './guard';
 import type { Platform, WatchMode } from '../shared/types';
 import { getChatContainer, getNormalCommentContainer, getAuthorId, getMessageText } from '../shared/selectors';
@@ -26,7 +27,10 @@ export function mountObserver(
   }
   if (mode !== 'normal') {
     const chat = getChatContainer(platform);
-    if (chat) observeContainer(chat, platform, mode, state, onFiltered, onBan);
+    if (chat) {
+      observeContainer(chat, platform, mode, state, onFiltered, onBan);
+      if (platform === 'youtube') cleanups.push(observePaidCopies(chat, state, mode));
+    }
   }
 }
 
@@ -50,6 +54,7 @@ function observeContainer(
   const snapshots = new WeakMap<Element, string>();
   let scanning = true;
   const applyRow = (target: Element) => {
+    target.removeAttribute('data-saiji-copy');
     if (!readable(target, platform, mode)) {
       guard.hold(target);
       return false;

@@ -158,5 +158,20 @@
   },
   "guard_unavailable": {
     "message": "Saiji がコメントを確認できないため、この欄を一時的に隠しています。確認でき次第、表示を再開します。"
+  },
+  "paid_label": {
+    "message": "YouTube スーパーチャット"
+  },
+  "paid_normal": {
+    "message": "通常表示"
+  },
+  "paid_amount": {
+    "message": "投稿者名と金額のみ"
+  },
+  "paid_plain": {
+    "message": "強調を解除"
+  },
+  "paid_hidden": {
+    "message": "完全非表示"
   }
 }
