@@ -46,9 +46,24 @@ const hostile = new RegExp('(?:^|[ 「『【(、,。!?]|' + address + ')(?:今�
   '(?:死ね|しねよ|シネよ|消えろ(?:能無し)?|くたばれ|失せろ)' + imperative);
 const demand = new RegExp('(?:引退(?:を)?' + gap + '(?:しろ|しちまえ|せえ)|配信(?:を)?' +
   gap + '(?:やめろ|辞めろ|やめちまえ|辞めちまえ|すんな|するな))' + imperative);
-const criticism = new RegExp(lowSkill + '|センスない|才能ない');
-const order = /早くしろ|さっさと行け/;
-const ranking = /(?:俺|私|僕|おれ|自分)の(?:方|ほう)が(?:上手い|うまい)|(?:お前|おまえ)より(?:俺|私|僕|初心者)の(?:方|ほう)が(?:上手い|うまい)/;
+// Optional rules never create strikes. Keep the direction of the comparison:
+// a first-person subject boasts, a first-person benchmark can be praise.
+const criticism = new RegExp(lowSkill +
+  '|(?:下手くそ|下手糞|へたくそ|ヘタクソ|ド下手|ど下手)(?=すぎ|過ぎ|かよ|だな|で草|' + end + ')' +
+  '|(?:センス|才能)(?:が|も)?(?:ない|無い|なさすぎ|なさ過ぎ)' +
+  '|(?:配信者?|実況|このゲーム)(?:に|には)?向いて(?:ない|無い|なさすぎ)' +
+  '|(?:お前|おまえ|オマエ)(?:のせい(?:だぞ|だよ|だろ|やぞ)|が戦犯)' +
+  '|(?:大)?戦犯(?:すぎ|過ぎ|だろ|だぞ|で草)');
+// The clipped imperative しろ can run straight into a name or a long vowel.
+// 行け also begins the potential 行ける and conditional 行けば.
+const order = new RegExp('早くしろ|さっさと行け(?![るばなまてたず]|そう)|(?:早く|はやく|さっさと|とっとと)' + gap +
+  '(?:しろ|やれ|行け|いけ|進めろ|始めろ|はじめろ|次行け|次いけ|戻れ|変えろ)' + imperative +
+  '|(?:指示に従え|言うこと聞け|黙れ)' + imperative);
+const better = '(?:上手い|うまい|上手かった|うまかった|上手くね|うまくね|マシ|まし)';
+const side = '(?:の(?:方|ほう)が|のが)';
+const ranking = new RegExp('(?:俺|私|僕|おれ|ぼく|自分)' + side + better +
+  '|' + target + 'より(?:も)?' + gap + '(?:俺|おれ|私|僕|初心者|素人|小学生|幼稚園児|ai|bot)' +
+  side + better);
 
 export type Decision = 'personal' | 'attack' | 'preference' | null;
 export function decide(text: string, words: NgWord[], platform: Platform, mode: WatchMode,

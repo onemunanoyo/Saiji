@@ -52,3 +52,21 @@ test('preserve potential, negative and conditional forms, topic changes and enco
   assert.equal(check('配信すんな',{demands:false}),null);
   assert.equal(check('死ねない',{},[{word:'死ね',platform:'both'}]),'personal');
 });
+
+test('expanded criticism, orders and comparisons are independently opt-in', () => {
+  const examples = {
+    criticism:['下手くそすぎる','才能が無い','センスもない','配信者に向いてない','お前のせいだぞ','戦犯すぎる'],
+    orders:['早くしろぉ！','さっさと行け太郎','さっさと進めろ','早く始めろよ','とっととやれ','指示に従え','黙れって言うな'],
+    ranking:['俺の方が上手かった','僕のほうがうまくね','おまえよりも初心者の方がマシ','お前よりBOTのが上手い'],
+  };
+  for (const [category,posts] of Object.entries(examples)) for (const text of posts) {
+    assert.equal(check(text,{}),null,text);
+    for (const key of Object.keys(examples))
+      assert.equal(check(text,{[key]:true}),key===category?'preference':null,text);
+  }
+  const all={criticism:true,orders:true,ranking:true};
+  for (const text of ['お前のせいじゃない','戦犯探しはやめよう','俺より上手い','初心者よりお前の方が上手い',
+    '前回よりうまい','こっちの方がうまい','早く行ける','さっさと行ける','黙れない','さっさと行けばよかった','下手したら危ない'])
+    assert.equal(check(text,all),null,text);
+  assert.equal(check('俺の方が上手いから引退しろ',all),'attack');
+});
