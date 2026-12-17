@@ -22,8 +22,13 @@ export default function Preferences() {
   }, []);
 
   async function change(key: Option, value: boolean) {
+    if (!values) return;
+    setValues({ ...values, [key]: value });
     const result = await chrome.runtime.sendMessage({ type: 'SET_OPTION', key, value } satisfies Message)
       .catch(() => undefined);
+    if (!result?.ok) {
+      setValues(current => current && current[key] === value ? { ...current, [key]: values[key] } : current);
+    }
     setError(!result?.ok);
   }
 

@@ -1,0 +1,23 @@
+/* Installed before page scripts. Leave layout in place for virtualized lists. */
+:root:not([data-saiji-off]) :is(
+  ytd-comment-thread-renderer, ytd-comment-renderer,
+  ytd-comment-view-model:not(ytd-comment-thread-renderer *,ytd-comment-renderer *),
+  yt-live-chat-text-message-renderer, yt-live-chat-paid-message-renderer,
+  .chat-scrollable-area__message-container > *,
+  .chat-scrollable-area__message-container .chat-line__message,
+  .video-chat__message-list-wrapper ul > *,
+  .video-chat__message-list-wrapper .vod-message
+):not([data-saiji-ready]),
+:root[data-saiji-chat]:not([data-saiji-off]) #items > :not([data-saiji-ready]),
+:root:not([data-saiji-off]) [data-saiji-pending] {
+  visibility: hidden !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transition: none !important;
+}
+.saiji-recovery {
+  background: #222630;
+  color: #fff;
+  padding: 8px 12px;
+  font: 14px/1.5 system-ui, sans-serif;
+}

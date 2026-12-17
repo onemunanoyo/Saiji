@@ -155,5 +155,8 @@
   },
   "mute_old": {
     "message": "이전 버전에서 가져옴"
+  },
+  "guard_unavailable": {
+    "message": "Saiji가 확인할 수 없는 댓글을 일시적으로 숨겼습니다. 확인되면 자동으로 표시합니다."
   }
 }

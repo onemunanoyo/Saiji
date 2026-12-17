@@ -155,5 +155,8 @@
   },
   "mute_old": {
     "message": "Imported from v1"
+  },
+  "guard_unavailable": {
+    "message": "Saiji has temporarily hidden comments it cannot check. Display will resume automatically."
   }
 }

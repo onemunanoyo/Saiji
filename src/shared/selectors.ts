@@ -56,11 +56,9 @@ export function detectWatchMode(): WatchMode {
 
 /** チャット欄が属する document を取得（YouTube は iframe 内） */
 export function getChatDocument(platform: Platform): Document | null {
-  if (platform === 'youtube' && standaloneChat()) return document;
-  const iframeSel = SELECTORS[platform].iframeSelector;
-  if (!iframeSel) return document;
-  const iframe = document.querySelector(iframeSel) as HTMLIFrameElement | null;
-  return iframe?.contentDocument ?? null;
+  if (platform === 'twitch' || standaloneChat()) return document;
+  // Nested live/replay documents run their own document_start content script.
+  return null;
 }
 
 /** チャット欄コンテナを取得 */
@@ -68,6 +66,10 @@ export function getChatContainer(platform: Platform): Element | null {
   const doc = getChatDocument(platform);
   if (platform === 'twitch' && detectWatchMode() === 'archive') {
     const list = doc?.querySelector('.video-chat__message-list-wrapper ul');
+    if (list) return list;
+  }
+  if (platform === 'youtube') {
+    const list = doc?.querySelector('yt-live-chat-item-list-renderer #items');
     if (list) return list;
   }
   return doc?.querySelector(SELECTORS[platform].chatContainer) ?? null;
@@ -91,7 +93,7 @@ export function commentPart(el: Element, selector: string): Element | null {
 /** コメント要素からユーザー識別子を取得 */
 export function getAuthorId(el: Element, platform: Platform): string | null {
   if (platform === 'youtube') {
-    const isNormal = el.tagName.toLowerCase() === 'ytd-comment-renderer' || el.tagName.toLowerCase() === 'ytd-comment-thread-renderer' || el.querySelector('a#author-text');
+    const isNormal = el.tagName.toLowerCase() === 'ytd-comment-view-model' || el.tagName.toLowerCase() === 'ytd-comment-renderer' || el.tagName.toLowerCase() === 'ytd-comment-thread-renderer' || el.querySelector('a#author-text');
     if (isNormal) {
       const authorEl = commentPart(el, 'a#author-text');
       if (!authorEl) return null;
@@ -124,7 +126,7 @@ export function getAuthorId(el: Element, platform: Platform): string | null {
 /** コメント要素からテキストを取得 */
 export function getMessageText(el: Element, platform: Platform): string {
   if (platform === 'youtube') {
-    const isNormal = el.tagName.toLowerCase() === 'ytd-comment-renderer' || el.tagName.toLowerCase() === 'ytd-comment-thread-renderer' || el.querySelector('#content-text');
+    const isNormal = el.tagName.toLowerCase() === 'ytd-comment-view-model' || el.tagName.toLowerCase() === 'ytd-comment-renderer' || el.tagName.toLowerCase() === 'ytd-comment-thread-renderer' || el.querySelector('#content-text');
     if (isNormal) {
       return commentPart(el, '#content-text')?.textContent?.trim() ?? '';
     }
