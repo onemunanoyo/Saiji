@@ -173,5 +173,11 @@
   },
   "paid_hidden": {
     "message": "完全非表示"
+  },
+  "rule_spam": {
+    "message": "フォロワー・視聴者販売の定型リンクを隠す"
+  },
+  "rule_repeats": {
+    "message": "ライブで同じ人の似た長文を15秒間まとめる"
   }
 }

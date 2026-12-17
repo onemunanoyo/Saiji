@@ -7,6 +7,8 @@ export const defaults = {
   orders: false,
   ranking: false,
   looseSpacing: false,
+  spam: true,
+  repeats: false,
 };
 export type Preferences = typeof defaults;
 export type Option = keyof Preferences;

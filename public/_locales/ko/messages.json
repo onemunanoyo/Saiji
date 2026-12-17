@@ -173,5 +173,11 @@
   },
   "paid_hidden": {
     "message": "모두 숨기기"
+  },
+  "rule_spam": {
+    "message": "팔로워 및 시청자 판매 링크 숨기기"
+  },
+  "rule_repeats": {
+    "message": "실시간 채팅에서 같은 사람의 비슷한 긴 글을 15초 동안 묶기"
   }
 }
