@@ -12,6 +12,16 @@ const cleanups: Array<() => void> = [];
 const firstHideFor = createFilteredCounter();
 const normalComments = 'ytd-comment-thread-renderer, ytd-comment-renderer, ytd-comment-view-model:not(ytd-comment-thread-renderer *,ytd-comment-renderer *)';
 
+// A settings refresh reuses the same live list. Preserve its decisions,
+// but discard the comparison history on disable or a change of stream.
+function liveHistory(container: Element, source: string) {
+  return {
+    container, source, repeats: createRepeats(),
+    rows: new WeakMap<Element, { snapshot: string; id: string; collapsed: boolean }>(),
+  };
+}
+let history: ReturnType<typeof liveHistory> | undefined;
+
 export function mountObserver(
     platform: Platform,
     mode: WatchMode,
@@ -19,23 +29,26 @@ export function mountObserver(
     onFiltered: () => void,
     onBan: (authorId: string) => void,
 ): void {
-  dismountObserver();
+  dismountObserver(true);
+  const source = platform === 'youtube' ? (new URLSearchParams(location.search).get('v') ?? location.pathname) : location.pathname;
+  const chat = mode === 'normal' ? null : getChatContainer(platform);
+  if (!state.filterEnabled || !state.preferences.repeats || mode !== 'live' ||
+      history?.container !== chat || history?.source !== source) history = undefined;
   if (!state.filterEnabled) return;
   // The mode watcher retries as soon as either missing container appears.
   if (platform === 'youtube') {
     const comments = getNormalCommentContainer();
     if (comments) observeContainer(comments, platform, 'normal', state, onFiltered, onBan);
   }
-  if (mode !== 'normal') {
-    const chat = getChatContainer(platform);
-    if (chat) {
-      observeContainer(chat, platform, mode, state, onFiltered, onBan);
-      if (platform === 'youtube') cleanups.push(observePaidCopies(chat, state, mode));
-    }
+  if (chat) {
+    if (mode === 'live' && state.preferences.repeats) history ??= liveHistory(chat, source);
+    observeContainer(chat, platform, mode, state, onFiltered, onBan);
+    if (platform === 'youtube') cleanups.push(observePaidCopies(chat, state, mode));
   }
 }
 
-export function dismountObserver(): void {
+export function dismountObserver(preserveHistory = false): void {
+  if (!preserveHistory) history = undefined;
   for (const cleanup of cleanups.splice(0)) cleanup();
   for (const observer of observers.splice(0)) observer.disconnect();
   restoreRuleHidden();
@@ -55,10 +68,9 @@ function observeContainer(
   const snapshots = new WeakMap<Element, string>();
   const bodyUpdates = new Set<Element>();
   const previous = new WeakMap<Element, {author: string | null; text: string}>();
-  const collapsed = new WeakSet<Element>();
-  const repeats = mode === 'live' && state.preferences.repeats ? createRepeats() : null;
-  if (repeats) {
-    const timer = window.setInterval(() => repeats.prune(Date.now()), 5000);
+  const live = mode === 'live' ? history : undefined;
+  if (live) {
+    const timer = window.setInterval(() => live.repeats.prune(Date.now()), 5000);
     cleanups.push(() => clearInterval(timer));
   }
   let scanning = true;
@@ -85,7 +97,6 @@ function observeContainer(
     const changed = snapshots.get(target) !== identity;
     if (changed) {
       restoreRuleHidden(target as HTMLElement);
-      collapsed.delete(target);
       snapshots.set(target, identity);
     }
     const result = filterElement(target, platform, state, onBan, mode, !scanning);
@@ -93,13 +104,22 @@ function observeContainer(
     if (!removed && mode !== 'normal') {
       const exempt = isChannelNotice(target, platform) || target.matches('yt-live-chat-paid-message-renderer');
       const now = Date.now();
-      if (exempt) collapsed.delete(target);
-      else if (changed && !scanning && author && repeats?.repeated(author, text, now)) collapsed.add(target);
-      if (!exempt && (collapsed.has(target) || state.preferences.spam && matchesTemplate(text, now))) {
+      let collapsed = false;
+      if (live && !exempt && author && text) {
+        const last = live.rows.get(target);
+        const id = messageId(target, mode);
+        // A late ID enriches an existing message. Only two distinct known
+        // IDs can establish a new post with otherwise identical content.
+        const same = last && last.snapshot === snapshot && (!id || !last.id || last.id === id);
+        collapsed = same ? last.collapsed : !scanning && live.repeats.repeated(author, text, now);
+        live.rows.set(target, { snapshot, id: id || (same ? last.id : ''), collapsed });
+      } else live?.rows.delete(target);
+      if (!exempt && (collapsed || state.preferences.spam && matchesTemplate(text, now))) {
         hideByRule(target as HTMLElement);
         removed = true;
       } else if (!changed) restoreRuleHidden(target as HTMLElement);
     }
+    if (result.removed) live?.rows.delete(target);
     const count = () => {
       if (firstHide(target, snapshot)) onFiltered();
     };
