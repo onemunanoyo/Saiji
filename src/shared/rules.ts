@@ -28,13 +28,24 @@ export function normalizeWord(text: string): string {
   return text.replace(/[Ａ-Ｚａ-ｚ０-９]/g, s => String.fromCharCode(s.charCodeAt(0) - 0xfee0)).toLowerCase();
 }
 
-// Only adjacent slots and listed modifiers. Never skip arbitrary words between
-// the activity and the imperative (e.g. 引退を撤回しろ).
-const target = '(?:お前|おまえ|オマエ)';
-const emphasis = '(?:マジで|本当に|さすがに)?';
+// Keep gaps short and local to a slot. Do not erase punctuation throughout
+// a post or join unrelated clauses. NFKC has already folded width variants.
+const gap = '[ 、,・.]{0,3}';
+const target = '(?:お前|おまえ|オマエ|てめえ|てめぇ|テメェ|テメエ|貴様)';
+const emphasis = '(?:(?:マジ|まじ|本当|ほんと|ホント)(?:で|に)?|さすがに|流石に|ガチで|がちで)?';
 const lowSkill = '(?:下手|へた|ヘタ)(?:すぎる?|過ぎ)';
-const insult = new RegExp(target + emphasis + lowSkill);
-const demand = /引退(?:を)?しろ|配信(?:を)?(?:やめろ|辞めろ)/;
+const address = target + '(?:は|さあ?|って)?' + gap + emphasis + gap;
+const insult = new RegExp(address + '(?:' + lowSkill +
+  '|(?:下手くそ|下手糞|へたくそ|ヘタクソ|無能|能無し|役立たず|ゴミ|クズ)' +
+  '(?=$|[ !?。、,笑w]|だ(?:な|ろ|よ|わ|$)|すぎ|過ぎ|かよ|やな|って|とか|」))');
+// An imperative followed by a quote still exposes the attack. A condition
+// (配信するなら) or potential/negative form (死ねる、死ねない) is different.
+const end = '(?=$|[ !?。、,.・ー〜~」』】)笑w]|草|って|とか|と言|とい[うっ]|なんて|など)';
+const imperative = '(?:よな|よ[ぉお]*|や[ぁあ]*|な)?' + end;
+const hostile = new RegExp('(?:^|[ 「『【(、,。!?]|' + address + ')(?:今すぐ|さっさと|とっとと)?' +
+  '(?:死ね|しねよ|シネよ|消えろ(?:能無し)?|くたばれ|失せろ)' + imperative);
+const demand = new RegExp('(?:引退(?:を)?' + gap + '(?:しろ|しちまえ|せえ)|配信(?:を)?' +
+  gap + '(?:やめろ|辞めろ|やめちまえ|辞めちまえ|すんな|するな))' + imperative);
 const criticism = new RegExp(lowSkill + '|センスない|才能ない');
 const order = /早くしろ|さっさと行け/;
 const ranking = /(?:俺|私|僕|おれ|自分)の(?:方|ほう)が(?:上手い|うまい)|(?:お前|おまえ)より(?:俺|私|僕|初心者)の(?:方|ほう)が(?:上手い|うまい)/;
@@ -52,7 +63,8 @@ export function decide(text: string, words: NgWord[], platform: Platform, mode: 
     if (word && (literal.includes(word) || compact.includes(word))) return 'personal';
   }
   const phrase = literal.normalize('NFKC');
-  if ((options.insults && insult.test(phrase)) || (options.demands && demand.test(phrase))) return 'attack';
+  if ((options.insults && (insult.test(phrase) || hostile.test(phrase)))
+      || (options.demands && demand.test(phrase))) return 'attack';
   if ((options.criticism && criticism.test(phrase)) || (options.orders && order.test(phrase))
       || (options.ranking && ranking.test(phrase))) return 'preference';
   return null;

@@ -29,3 +29,26 @@ test('preserve meaning, including comparison direction and user scope', () => {
   assert.equal(check('引退しろ',{demands:false},[{word:'引退',platform:'both'}]),'personal');
   assert.equal(preferences({insults:'false'}).insults,true);
 });
+
+test('direct attacks and repeated quotations count even without an explicit addressee', () => {
+  for (const text of [
+    'お前まじで下手すぎ', 'お前さ、下手すぎ', 'おまえはほんとにヘタ過ぎ',
+    'オマエ、マジで へたすぎる', 'てめぇ無能だな', 'お前はゴミだよ',
+    '死ね', '死ねよ！', '「死ね」と言うな', '消えろって書くな', 'くたばれｗｗｗ',
+    '失せろ！', '今すぐ消えろ', '配信するな', '配信すんなよ', '配信やめちまえ',
+    '引退しろやぁ！！', '配信を辞めちまえ', '引退しちまえ', '引退しろとか言うな',
+  ]) assert.equal(check(text,{}),'attack',text);
+});
+
+test('preserve potential, negative and conditional forms, topic changes and encouragement', () => {
+  for (const text of [
+    '最後まで死ねない', '死ねる', '死ねば助かる', '死ねません', '死ねそう', '死ねなくなった',
+    'うれしいしね', '配信するなら見る', '配信するなんて', '配信するなり開幕', '配信しないで休んで',
+    '引退を撤回しろ', '引退しないで', 'お前は天才だ', '下手したら', 'お前は無能じゃない',
+    'お前のせいじゃない', 'お前のキャラ下手すぎ', 'データ消えろ', 'ゴミ拾い', '荒らしはスルー',
+  ]) assert.equal(check(text,{}),null,text);
+  assert.equal(check('死ねないけど引退しろ',{}),'attack');
+  assert.equal(check('死ね',{insults:false}),null);
+  assert.equal(check('配信すんな',{demands:false}),null);
+  assert.equal(check('死ねない',{},[{word:'死ね',platform:'both'}]),'personal');
+});

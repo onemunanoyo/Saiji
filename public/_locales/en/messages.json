@@ -130,7 +130,7 @@
     "message": "Direct attacks are hidden by default. Optional criticism, orders and ranking filters do not add strikes."
   },
   "rule_insults": {
-    "message": "Direct insults in Japanese"
+    "message": "Direct insults and hostile commands in Japanese"
   },
   "rule_demands": {
     "message": "Demands to quit streaming in Japanese"
