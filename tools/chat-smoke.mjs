@@ -782,6 +782,29 @@ async function runRowReadiness() {
   });
 }
 
+async function runPaidIdentity() {
+  await resetStorage();
+  await setStorage({bannedIds:['youtube\u001fchannel:UC321'],superChat:'normal'});
+  await withPage('https://www.youtube.com/live_chat?v=paid-id',300,async page=>{
+    await page.evaluate(()=>{
+      const list=document.querySelector('#items');
+      list.insertAdjacentHTML('beforeend','<yt-live-chat-paid-message-renderer id="pay" data-message-id="p1"><b id="author-name">fan</b><span id="purchase-amount">500</span></yt-live-chat-paid-message-renderer>');
+      list.insertAdjacentHTML('afterend',
+        '<yt-live-chat-ticker-paid-message-item-renderer id="tick" data-message-id="p1"><b id="author-name">fan</b>500</yt-live-chat-ticker-paid-message-item-renderer>'+
+        '<yt-live-chat-paid-message-renderer id="fixed"><b id="author-name">fan</b><span id="message">hello</span></yt-live-chat-paid-message-renderer>');
+    });
+    check('amount without message is readable',await isVisible(page,'#pay') && await isVisible(page,'#tick'));
+    await page.locator('#fixed').evaluate(el=>el.dataset.authorId='UC321');
+    check('fixed copy checks late author',!await isVisible(page,'#fixed'));
+    await page.locator('#pay').evaluate(el=>el.insertAdjacentHTML('beforeend','<span id="message">引退しろ</span>'));
+    check('late paid text checked',!await isVisible(page,'#pay') && !await isVisible(page,'#tick'));
+    await page.locator('#pay').evaluate(el=>el.remove());
+    check('ticker still hidden after original exits',!await isVisible(page,'#tick'));
+    await page.locator('#tick').evaluate(el=>el.dataset.messageId='p2');
+    check('new ticker ID gets a new decision',await isVisible(page,'#tick'));
+  });
+}
+
 async function runIdentity() {
   await resetStorage();
   await setStorage({ngWords:[{word:'BAD',platform:'both'}],sessionFiltered:0,commentLockEnabled:true});
@@ -944,7 +967,7 @@ async function runVisibility() {
 const quick = process.argv.includes('--v2');
 const flowOnly = process.argv.includes('--flow');
 try {
-  if (!flowOnly) { await runVisibility(); await runPaid(); await runSpam(); await runIdentity(); await runRowReadiness(); }
+  if (!flowOnly) { await runVisibility(); await runPaid(); await runSpam(); await runIdentity(); await runPaidIdentity(); await runRowReadiness(); }
   if (!flowOnly && !quick) await runSmoke();
   if (!quick) await runChatFlow({
     context, setStorage, check,

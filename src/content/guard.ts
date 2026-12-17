@@ -11,7 +11,9 @@ export function readable(row: Element, platform: Platform, mode: WatchMode): boo
     return !!row.querySelector('[data-a-target="chat-line-message-body"], .chat-line__message-body, .chat-line__message--body, .text-fragment, .mention-fragment, .link-fragment, img.chat-image');
   }
   if (row.matches('yt-live-chat-text-message-renderer, yt-live-chat-paid-message-renderer')) {
-    return !!getAuthorId(row, platform) && !!row.querySelector('#message');
+    if (!getAuthorId(row, platform)) return false;
+    return !!row.querySelector('#message') || (row.matches('yt-live-chat-paid-message-renderer') &&
+      !!row.querySelector('#purchase-amount')?.textContent?.trim());
   }
   // Known service notices / non-text events. Unknown text stays covered.
   return !!row.querySelector('#message') || row.matches('yt-live-chat-viewer-engagement-message-renderer, yt-live-chat-paid-sticker-renderer, yt-live-chat-membership-item-renderer, yt-live-chat-mode-change-message-renderer') || !row.textContent?.trim();
