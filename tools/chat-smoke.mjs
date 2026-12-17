@@ -855,12 +855,22 @@ async function runSpam() {
     check('duplicate suppression defaults off', await isVisible(page,'[data-probe=ordinary2]'));
     await setStorage({preferences:{repeats:true}});
     await sleep(150);
+    await addTwitchMessage(page,{probe:'firstLong',user:'late',text});
+    await page.locator('[data-probe=firstLong]').evaluate(el=>el.dataset.messageId='first');
+    check('first long post survives ID enrichment',await isVisible(page,'[data-probe=firstLong]'));
     for (let i=0; i<5; i++) await addTwitchMessage(page,{probe:'repeat'+i,user:'two',text:text+i});
     await addTwitchMessage(page,{probe:'other',user:'three',text});
     await addTwitchMessage(page,{probe:'safe',user:'two',text:'ありがとう'});
     check('same viewer only, no strike',await isVisible(page,'[data-probe=repeat0]') &&
       !await isVisible(page,'[data-probe=repeat4]') && await isVisible(page,'[data-probe=other]') &&
       await isVisible(page,'[data-probe=safe]'));
+    await setStorage({preferences:{repeats:true,orders:true}});
+    await sleep(200);
+    check('unrelated settings preserve collapsed repeats',await isVisible(page,'[data-probe=repeat0]') &&
+      !await isVisible(page,'[data-probe=repeat4]'));
+    await setStorage({preferences:{repeats:false}});
+    await sleep(200);
+    check('disabling repeats restores the list',await isVisible(page,'[data-probe=repeat4]'));
     await page.evaluate(() => {
       const list = document.querySelector('#messages');
       for (let i=0;i<5;i++) list.insertAdjacentHTML('beforeend',
