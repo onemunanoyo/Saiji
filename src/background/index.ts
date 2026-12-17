@@ -1,6 +1,4 @@
 import type { Message, StatsResponse } from '../shared/types';
-import { judgeToxic, toxicHealth, reconcileToxicLifecycle } from './toxic';
-import { applyToxicSettingsPatch, cleanToxicSettings } from '../shared/toxic';
 import {
   ALARM_RESET_COUNTER,
   ALARM_CLEAR_BLACKLIST,
@@ -45,6 +43,8 @@ chrome.runtime.onInstalled.addListener(async () => {
   });
 
   await ensureAlarms();
+  // Only the model cache owned by the v1 release. Preserve downgrade settings.
+  await caches.delete('saiji-model-3530d6bb0492c4038f61092c7c2db0598747b424');
   console.info('[Saiji BG] インストール完了・alarm 登録済み');
 });
 
@@ -66,26 +66,15 @@ chrome.alarms.onAlarm.addListener(async alarm => {
   }
 });
 
-// Re-evaluate model lifetime and remount selectors when a supported SPA changes route.
-const reconcile = () => { void reconcileToxicLifecycle().catch(error => console.warn('[Saiji] classifier lifecycle', error)); };
 chrome.webNavigation.onHistoryStateUpdated.addListener(details => {
   if (details.frameId !== 0 || !/^https?:\/\/(?:[^/]+\.)?(?:youtube\.com|twitch\.tv)\//i.test(details.url)) return;
-  reconcile();
   chrome.tabs.sendMessage(details.tabId, { type: 'REMOUNT_OBSERVER' } satisfies Message)
       .catch(() => { /* CS 未注入タブは無視 */ });
 });
 
-chrome.tabs.onRemoved.addListener(reconcile);
-chrome.tabs.onUpdated.addListener((_id, changes) => {
-  if (changes.url !== undefined || changes.discarded !== undefined) reconcile();
-});
-chrome.tabs.onCreated.addListener(reconcile);
-reconcile();
-
 // ── メッセージ受信 ────────────────────────────────────────
 chrome.runtime.onMessage.addListener(
     (msg: Message, _sender, sendResponse) => {
-      if ((msg as { type: string }).type === 'BROWSER_INFERENCE') return false;
       void handleMessage(msg, sendResponse).catch(() => sendResponse({ ok: false, error: 'unavailable' }));
       return true; // 非同期 sendResponse のため
     }
@@ -96,13 +85,6 @@ async function handleMessage(
     sendResponse: (r?: unknown) => void,
 ): Promise<void> {
   switch (msg.type) {
-
-    case 'JUDGE_TOXIC':
-      sendResponse(await judgeToxic(msg.text));
-      break;
-    case 'TOXIC_HEALTH':
-      sendResponse(await toxicHealth());
-      break;
 
     case 'ADD_TO_BLACKLIST':
     case 'REMOVE_FROM_BLACKLIST':
@@ -116,14 +98,6 @@ async function handleMessage(
       await updateStorage(() => msg.type === 'ADD_NG_WORD'
         ? addNgWord(msg.word) : removeNgWord(msg.word.word, msg.word.platform));
       sendResponse({ ok: true });
-      break;
-
-    case 'UPDATE_TOXIC_SETTINGS':
-      await updateStorage(async () => {
-        const settings = applyToxicSettingsPatch(await getStorage('toxicSettings'), msg.patch);
-        await setStorage('toxicSettings', settings);
-        sendResponse({ ok: true, settings });
-      });
       break;
 
     case 'COUNT_FILTERED':
@@ -165,14 +139,6 @@ async function handleMessage(
 // ── storage 変更監視（NGワード変更を CS に伝播）────────────
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== 'local') return;
-  if (changes['toxicSettings'] || changes['filterEnabled']) {
-    const changedBackend = changes['toxicSettings'] &&
-      changes['toxicSettings'].oldValue?.backend !== changes['toxicSettings'].newValue?.backend;
-    void reconcileToxicLifecycle(Boolean(changedBackend)).catch(error => console.warn('[Saiji] classifier release', error));
-  }
-  if (changes['toxicSettings']) {
-    broadcastToAllTabs({ type: 'SYNC_TOXIC_SETTINGS', settings: cleanToxicSettings(changes['toxicSettings'].newValue) });
-  }
   if (changes['ngWords'] || changes['bannedIds']) {
     void updateStorage(async () => {
       if (changes['ngWords']) await broadcastToAllTabs({ type: 'SYNC_NG_WORDS', ngWords: await getStorage('ngWords') });

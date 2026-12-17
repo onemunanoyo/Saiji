@@ -189,43 +189,8 @@ async function runSmoke() {
     await actor.waitFor({ state: 'detached', timeout: 3000 });
     check('settings: external removal appears', await page.locator('li').count() === 0);
 
-    // Editing either preference invalidates the previous success message (#54).
-    await tabs.nth(2).click();
-    const save = page.locator('fieldset button').nth(2);
-    const status = page.locator('[role=status]');
-    for (const field of ['backend', 'download']) {
-      await save.click();
-      await status.filter({ hasText: /.+/ }).waitFor({ timeout: 3000 });
-      if (field === 'backend') await page.locator('select').selectOption('wasm');
-      else await page.locator('fieldset input[type=checkbox]').nth(1).click();
-      check('settings: editing ' + field + ' clears saved status', await status.textContent() === '');
-    }
+    check('settings: classifier controls removed', await page.locator('fieldset').count() === 0);
   });
-
-  // AI test feedback must reflect current settings (#79).
-  const originalAI = await swEval(async () => (await chrome.storage.local.get('toxicSettings')).toxicSettings);
-  await withPage(new URL('/options.html', worker.url()).href, 0, async page => {
-    await page.locator('button').nth(2).click();
-    const fields = page.locator('fieldset');
-    const test = fields.locator('button').last();
-    const alert = fields.locator('[role=alert]');
-    const status = fields.locator('[role=status]');
-    await fields.locator('textarea').fill('test');
-    await test.click();
-    await alert.waitFor({ timeout: 3000 });
-    await fields.locator('input[type=checkbox]').nth(1).uncheck();
-    await fields.locator('input[type=checkbox]').first().check();
-    await fields.locator('button').nth(2).click();
-    await status.filter({ hasText: /.+/ }).waitFor({ timeout: 3000 });
-    check('AI: saving clears old disabled error', await alert.count() === 0);
-    await test.click();
-    await alert.waitFor({ timeout: 3000 });
-    const idle = await page.evaluate(() => chrome.i18n.getMessage('ai_idle'));
-    check('AI: target missing is idle', await alert.textContent() === idle);
-    await fields.locator('textarea').fill('another test');
-    check('AI: typing clears old test result', await alert.count() === 0);
-  });
-  await setStorage({ toxicSettings: originalAI });
 
   // 1. YouTube normal comments: NG on a top-level comment and on a reply.
   await resetStorage();

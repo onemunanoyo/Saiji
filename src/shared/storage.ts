@@ -1,5 +1,4 @@
 import type { StorageSchema, StorageKey, NgWord } from './types';
-import { cleanToxicSettings, DEFAULT_TOXIC_SETTINGS } from './toxic';
 
 export const DEFAULT_STORAGE: StorageSchema = {
   ngWords:            [],
@@ -8,7 +7,6 @@ export const DEFAULT_STORAGE: StorageSchema = {
   blUpdatedAt:        Date.now(),
   sessionFiltered:    0,
   commentLockEnabled: false,
-  toxicSettings: structuredClone(DEFAULT_TOXIC_SETTINGS),
 };
 
 function cleanNgWords(words: unknown): NgWord[] {
@@ -38,7 +36,6 @@ export async function getStorage<K extends StorageKey>(key: K): Promise<StorageS
   if (key === 'ngWords') {
     val = cleanNgWords(val);
   }
-  if (key === 'toxicSettings') val = cleanToxicSettings(val);
   return val as StorageSchema[K];
 }
 
@@ -48,9 +45,9 @@ export async function setStorage<K extends StorageKey>(key: K, value: StorageSch
 
 export async function getStorageAll(): Promise<StorageSchema> {
   const result = await chrome.storage.local.get(null);
-  const merged = { ...DEFAULT_STORAGE, ...result } as StorageSchema;
+  const merged = Object.fromEntries(Object.entries(DEFAULT_STORAGE)
+    .map(([key, fallback]) => [key, result[key] ?? fallback])) as StorageSchema;
   merged.ngWords = cleanNgWords(merged.ngWords);
-  merged.toxicSettings = cleanToxicSettings(merged.toxicSettings);
   return merged;
 }
 

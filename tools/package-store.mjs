@@ -23,7 +23,7 @@ async function collect(directory = '') {
     if (entry.isSymbolicLink()) throw Error('Unexpected symlink in store asset: ' + name);
     if (entry.isDirectory()) await collect(name + '/');
     else if (entry.isFile()) {
-      if (/\.(map|onnx|safetensors|py)$/i.test(name) || name.startsWith('model/')) throw Error('Unexpected store asset: ' + name);
+      if (/\.(map|wasm|onnx|safetensors|py)$/i.test(name) || name.startsWith('model/')) throw Error('Unexpected store asset: ' + name);
       files[name] = new Uint8Array(await readFile(root + '/' + name));
     } else {
       throw Error('Unexpected store asset type: ' + name);
