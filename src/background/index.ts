@@ -1,3 +1,4 @@
+import { defaults } from '../shared/rules';
 import type { Message, StatsResponse } from '../shared/types';
 import {
   ALARM_RESET_COUNTER,
@@ -85,6 +86,17 @@ async function handleMessage(
     sendResponse: (r?: unknown) => void,
 ): Promise<void> {
   switch (msg.type) {
+
+    case 'SET_OPTION':
+      if (!Object.prototype.hasOwnProperty.call(defaults, msg.key) || typeof msg.value !== 'boolean') {
+        sendResponse({ ok: false });
+        break;
+      }
+      await updateStorage(async () => {
+        await setStorage('preferences', { ...await getStorage('preferences'), [msg.key]: msg.value });
+      });
+      sendResponse({ ok: true });
+      break;
 
     case 'ADD_TO_BLACKLIST':
     case 'REMOVE_FROM_BLACKLIST':

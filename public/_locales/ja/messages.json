@@ -122,5 +122,29 @@
   },
   "platform_label_youtube_normal": {
     "message": "通常コメント"
+  },
+  "tab_rules": {
+    "message": "表示設定"
+  },
+  "rules_intro": {
+    "message": "明確な攻撃を初期状態で隠します。好みで追加した酷評・指示・比較だけでは追放しません。"
+  },
+  "rule_insults": {
+    "message": "相手を名指しした侮辱"
+  },
+  "rule_demands": {
+    "message": "引退・配信停止の強要"
+  },
+  "rule_criticism": {
+    "message": "相手を明示しない酷評（自虐を含む）"
+  },
+  "rule_orders": {
+    "message": "強い指示・催促"
+  },
+  "rule_ranking": {
+    "message": "腕前の比較・マウント"
+  },
+  "rule_looseSpacing": {
+    "message": "個人の NG ワードで空白・星印・中黒を挟んだ表記も隠す"
   }
 }

@@ -189,7 +189,13 @@ async function runSmoke() {
     await actor.waitFor({ state: 'detached', timeout: 3000 });
     check('settings: external removal appears', await page.locator('li').count() === 0);
 
-    check('settings: classifier controls removed', await page.locator('fieldset').count() === 0);
+    await tabs.nth(2).click();
+    await page.locator('[name=orders]').check();
+    await page.reload();
+    await page.locator('button').nth(2).click();
+    await page.locator('[name=orders]:checked').waitFor({ timeout: 3000 });
+    check('settings: optional filter persists', await page.locator('[name=insults]').isChecked());
+    await page.locator('[name=orders]').uncheck();
   });
 
   // 1. YouTube normal comments: NG on a top-level comment and on a reply.

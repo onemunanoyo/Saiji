@@ -1,3 +1,4 @@
+import { decide } from '../shared/rules';
 import type { FilterResult, FilterState, Platform } from '../shared/types';
 import { commentPart, getAuthorId, getMessageText, detectWatchMode, authorBanKey } from '../shared/selectors';
 
@@ -56,13 +57,6 @@ export function restoreRuleHidden(element?: HTMLElement): void {
 }
 
 const VIOLATION_THRESHOLD = 3;
-
-/** 全角英数字を半角に変換 + 小文字化 */
-function normalize(str: string): string {
-  return str
-      .replace(/[Ａ-Ｚａ-ｚ０-９]/g, s => String.fromCharCode(s.charCodeAt(0) - 0xFEE0))
-      .toLowerCase();
-}
 
 // Retain a fixed-size fingerprint, never a copy of the comment in the
 // cross-element set. A collision can only suppress an extra strike.
@@ -128,21 +122,7 @@ export function processElement(
     return { removed: true, reason: 'blacklisted', authorId };
   }
 
-  // ② NGワード判定（platform フィルタ + 正規化）
-  const normalizedText = normalize(text);
-  const matched = state.ngWords.some(ng => {
-    if (watchMode === 'normal') {
-      if (ng.platform !== 'both' && ng.platform !== 'youtube_normal') return false;
-    } else {
-      if (platform === 'youtube') {
-        if (ng.platform !== 'both' && ng.platform !== 'youtube_live') return false;
-      } else if (platform === 'twitch') {
-        if (ng.platform !== 'both' && ng.platform !== 'twitch') return false;
-      }
-    }
-    return normalizedText.includes(normalize(ng.word));
-  });
-
+  const matched = decide(text, state.ngWords, platform, watchMode, state.preferences);
   if (!matched) {
     if (text) trackViolation(el, snapshot, id, false);
     return { removed: false, reason: null, authorId };
@@ -150,6 +130,8 @@ export function processElement(
 
   hideByRule(el as HTMLElement);
 
+  if (matched === 'preference') return { removed: true, reason: matched, authorId };
+  const reason = matched === 'attack' ? 'attack' : 'ng_word';
   // ③ 違反カウント更新
   if (authorId && !trackViolation(el, snapshot, id, true)) {
     // If the ID arrived after the first hide, remember it across seeks too.
@@ -157,11 +139,11 @@ export function processElement(
       const key = violationKey(el, platform, authorId, text);
       if (key) state.seenViolationKeys.add(key);
     }
-    return { removed: true, reason: 'ng_word', authorId };
+    return { removed: true, reason, authorId };
   }
   if (authorId) {
     const key = violationKey(el, platform, authorId, text);
-    if (key && !rememberViolation(state, key)) return { removed: true, reason: 'ng_word', authorId };
+    if (key && !rememberViolation(state, key)) return { removed: true, reason, authorId };
     const count = (state.violationCounter.get(authorId) ?? 0) + 1;
     state.violationCounter.set(authorId, count);
     if (count >= VIOLATION_THRESHOLD) {
@@ -171,5 +153,5 @@ export function processElement(
     }
   }
 
-  return { removed: true, reason: 'ng_word', authorId };
+  return { removed: true, reason, authorId };
 }

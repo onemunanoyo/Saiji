@@ -93,4 +93,7 @@ test('background serializes concurrent list mutations and filtered counts', asyn
   assert.deepEqual(store.ngWords, [{ word: 'legacy', platform: 'both' }, ...words]);
   assert.deepEqual(store.bannedIds, ['one', 'two']);
   assert.deepEqual(await send({ type: 'GET_STATS' }), { filtered: 2, banned: 2 });
+  await Promise.all(['orders', 'ranking'].map(key => send({ type: 'SET_OPTION', key, value: true })));
+  assert.equal(store.preferences.orders && store.preferences.ranking && store.preferences.insults, true);
+  assert.equal((await send({ type: 'SET_OPTION', key: 'unknown', value: true })).ok, false);
 });
