@@ -73,7 +73,9 @@ function observeContainer(
     const prior = previous.get(target);
     // During recycling, metadata can change before the new body. Do not
     // attribute the old text to the next author while the row is incomplete.
-    if (prior?.author && author && author !== prior.author && text === prior.text && !bodyUpdates.has(target)) {
+    const enriched = platform === 'youtube' && author?.startsWith('channel:') &&
+      prior?.author === target.querySelector('#author-name')?.textContent?.trim();
+    if (!enriched && prior?.author && author && author !== prior.author && text === prior.text && !bodyUpdates.has(target)) {
       guard.hold(target);
       return false;
     }
@@ -162,14 +164,14 @@ function observeContainer(
       if (mutation.attributeName === 'class') {
         // Only a transition into/out of a row or body selector affects text.
         const classes = (mutation.oldValue || '') + ' ' + (mutation.target as Element).className;
-        if (!/(?:^|\s)(?:chat-line__message(?:--?body)?|vod-message|text-fragment|mention-fragment)(?:\s|$)/.test(classes)) continue;
+        if (!/(?:^|\s)(?:chat-line__message(?:--?body)?|vod-message|text-fragment|mention-fragment|link-fragment)(?:\s|$)/.test(classes)) continue;
       }
       const existing = containingComment(mutation.target);
       if (existing) {
         queue(existing);
         const parent = mutation.target instanceof Element ? mutation.target : mutation.target.parentElement;
-        if (mutation.type !== 'attributes' && parent?.closest('#message, #content-text, .text-fragment, .chat-line__message--body, [data-a-target="chat-line-message-body"]')) {
-          bodyUpdates.add(existing);
+        if (mutation.type !== 'attributes' && parent?.closest('#message, #content-text, .text-fragment, .mention-fragment, .link-fragment, .chat-line__message-body, .chat-line__message--body, [data-a-target="chat-line-message-body"]')) {
+          bodyUpdates.add(parent.closest('.chat-line__message, .vod-message') ?? existing);
         }
       }
       for (const node of mutation.addedNodes) {

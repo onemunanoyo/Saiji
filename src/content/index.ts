@@ -198,7 +198,6 @@ const isChatFrame = platform === 'youtube' && /^\/live_chat(?:_replay)?\/?$/.tes
 let ready = false;
 
 async function start() {
-  if (isChatFrame) document.documentElement.setAttribute('data-saiji-chat', '');
   try {
     await init();
     document.getElementById('saiji-startup-error')?.remove();

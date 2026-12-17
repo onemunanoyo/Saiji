@@ -129,8 +129,8 @@ export function getAuthorId(el: Element, platform: Platform): string | null {
     const direct = el.getAttribute('data-a-user');
     if (direct) return direct;
     const name = el.querySelector('.chat-line__message--username [data-a-user], [data-a-target="chat-message-username"][data-a-user]');
-    if (name) return name.getAttribute('data-a-user');
-    if (authorEl?.closest('.mention-fragment, .text-fragment, [data-a-target="chat-line-message-body"], .chat-line__message-body')) return null;
+    if (name && !name.closest('.chat-line__message--body, .chat-line__message-body, [data-a-target="chat-line-message-body"], .mention-fragment, .text-fragment, .link-fragment')) return name.getAttribute('data-a-user');
+    if (authorEl?.closest('.mention-fragment, .text-fragment, .link-fragment, [data-a-target="chat-line-message-body"], .chat-line__message-body, .chat-line__message--body')) return null;
     return authorEl?.getAttribute('data-a-user') || null;
   }
   const channel = el.getAttribute('data-author-id') || authorEl?.getAttribute('data-author-id');
@@ -162,8 +162,8 @@ export function getMessageText(el: Element, platform: Platform): string {
     if (alternate) return alternate.textContent?.trim() ?? '';
     // Top-level fragments only. Preserve actual separators in the rendered text.
     if (line.ownerDocument) {
-      const parts = Array.from(line.querySelectorAll('.text-fragment, .mention-fragment'))
-        .filter(node => !node.parentElement?.closest('.text-fragment, .mention-fragment'));
+      const parts = Array.from(line.querySelectorAll('.text-fragment, .mention-fragment, .link-fragment'))
+        .filter(node => !node.parentElement?.closest('.text-fragment, .mention-fragment, .link-fragment'));
       let result = '';
       for (const [index, part] of parts.entries()) {
         if (index) {
@@ -176,7 +176,7 @@ export function getMessageText(el: Element, platform: Platform): string {
       }
       return result.trim();
     }
-    return Array.from(line.querySelectorAll('.text-fragment, .mention-fragment'))
+    return Array.from(line.querySelectorAll('.text-fragment, .mention-fragment, .link-fragment'))
         .map(fragment => fragment.textContent ?? '')
         .join('')
         .trim();

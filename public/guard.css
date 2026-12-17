@@ -8,7 +8,7 @@
   .video-chat__message-list-wrapper ul > *,
   .video-chat__message-list-wrapper .vod-message
 ):not([data-saiji-ready]),
-:root[data-saiji-chat]:not([data-saiji-off]) #items > :not([data-saiji-ready]),
+:root:not([data-saiji-off]) :is(yt-live-chat-item-list-renderer #items, [data-saiji-list]) > :not([data-saiji-ready]),
 :root:not([data-saiji-off]) [data-saiji-pending] {
   visibility: hidden !important;
   opacity: 0 !important;
