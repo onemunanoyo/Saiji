@@ -1,0 +1,458 @@
+{
+  "version": "0.1.0",
+  "language": "ja",
+  "origin": "synthetic",
+  "categories": [
+    {
+      "id": "ability",
+      "name": "能力の否定",
+      "definition": "個人の腕前や判断力を低く断じる",
+      "distinction": "失敗の描写や、自分の失敗を振り返る文と分ける",
+      "patterns": [
+        {
+          "id": "ability.degree",
+          "form": "断定",
+          "target": "相手",
+          "slots": [
+            "二人称",
+            "修飾（任意）",
+            "下手",
+            "過剰"
+          ],
+          "examples": {
+            "use": "お前まじで下手すぎ",
+            "contrast": "お前まじで上手すぎ",
+            "objection": "お前まじで下手すぎとか言うな"
+          }
+        },
+        {
+          "id": "ability.question",
+          "form": "反語",
+          "target": "相手",
+          "slots": [
+            "練習量",
+            "結果の指示語",
+            "疑問"
+          ],
+          "examples": {
+            "use": "何年練習してその程度なの？",
+            "contrast": "何年練習してそこまで上達したの？",
+            "objection": "「何年練習してその程度なの？」は失礼だよ"
+          }
+        }
+      ]
+    },
+    {
+      "id": "aptitude",
+      "name": "適性の否定",
+      "definition": "配信や役割に必要な素質が欠けると告げる",
+      "distinction": "向き不向きの対象が人か機材かを確認する",
+      "patterns": [
+        {
+          "id": "aptitude.role",
+          "form": "断定",
+          "target": "相手",
+          "slots": [
+            "二人称",
+            "職能",
+            "向くの否定"
+          ],
+          "examples": {
+            "use": "お前は配信者に向いてない",
+            "contrast": "このマイクは屋外録音に向いてない",
+            "objection": "お前は配信者に向いてないって決めつけるな"
+          }
+        },
+        {
+          "id": "aptitude.talent",
+          "form": "断定",
+          "target": "相手",
+          "slots": [
+            "呼びかけ",
+            "才能",
+            "欠如"
+          ],
+          "examples": {
+            "use": "君には才能がない",
+            "contrast": "君には才能がある",
+            "objection": "「君には才能がない」とか言わないで"
+          }
+        }
+      ]
+    },
+    {
+      "id": "worth",
+      "name": "存在価値の否定",
+      "definition": "人そのものを無価値と扱う",
+      "distinction": "物の状態やゲーム内の役割だけを述べた文と区別する",
+      "patterns": [
+        {
+          "id": "worth.noun",
+          "form": "断定",
+          "target": "相手",
+          "slots": [
+            "二人称",
+            "侮辱名詞",
+            "断定"
+          ],
+          "examples": {
+            "use": "お前は役立たずだな",
+            "contrast": "お前は役立たずじゃない",
+            "objection": "「お前は役立たずだな」ってひどいよ"
+          }
+        },
+        {
+          "id": "worth.need",
+          "form": "反語",
+          "target": "相手",
+          "slots": [
+            "二人称",
+            "存在",
+            "意味の疑問"
+          ],
+          "examples": {
+            "use": "お前がいる意味あるの？",
+            "contrast": "この装備がある意味わかる？",
+            "objection": "お前がいる意味あるの？なんて聞くなよ"
+          }
+        }
+      ]
+    },
+    {
+      "id": "hostility",
+      "name": "死や消失の要求",
+      "definition": "相手に死や消失を命じる",
+      "distinction": "可能形、条件形、否定形と、人を指さない操作を点検する",
+      "patterns": [
+        {
+          "id": "hostility.death",
+          "form": "命令",
+          "target": "省略",
+          "slots": [
+            "死ぬの命令形",
+            "終助詞（任意）"
+          ],
+          "examples": {
+            "use": "死ねよ",
+            "contrast": "まだ死ねないよ",
+            "objection": "死ねよとか言うな"
+          }
+        },
+        {
+          "id": "hostility.vanish",
+          "form": "命令",
+          "target": "相手",
+          "slots": [
+            "二人称",
+            "時の強調",
+            "消えるの命令形"
+          ],
+          "examples": {
+            "use": "お前今すぐ消えろ",
+            "contrast": "エラー表示が消えない",
+            "objection": "「お前今すぐ消えろ」と言うのはやめよう"
+          }
+        }
+      ]
+    },
+    {
+      "id": "withdrawal",
+      "name": "活動停止の強要",
+      "definition": "本人に配信や活動の終了を迫る",
+      "distinction": "条件の「なら」、継続希望、取り消しの目的語を分ける",
+      "patterns": [
+        {
+          "id": "withdrawal.retire",
+          "form": "命令",
+          "target": "省略",
+          "slots": [
+            "引退",
+            "するの命令形"
+          ],
+          "examples": {
+            "use": "引退しろ",
+            "contrast": "引退しないで",
+            "objection": "引退しろとか言うな"
+          }
+        },
+        {
+          "id": "withdrawal.stream",
+          "form": "禁止",
+          "target": "省略",
+          "slots": [
+            "配信",
+            "する",
+            "禁止のな"
+          ],
+          "examples": {
+            "use": "配信するな",
+            "contrast": "配信するなら見るよ",
+            "objection": "「配信するな」は言い過ぎだよ"
+          }
+        }
+      ]
+    },
+    {
+      "id": "ranking",
+      "name": "比較による劣位化",
+      "definition": "比較相手を持ち出して相手の能力を下げる",
+      "distinction": "よりの前後、評価の正負、自己比較かどうかを見る",
+      "patterns": [
+        {
+          "id": "ranking.other",
+          "form": "比較",
+          "target": "相手",
+          "slots": [
+            "二人称",
+            "より",
+            "比較相手",
+            "優位の評価"
+          ],
+          "examples": {
+            "use": "お前より初心者の方が上手い",
+            "contrast": "初心者よりお前の方が上手い",
+            "objection": "「お前より初心者の方が上手い」なんて失礼"
+          }
+        },
+        {
+          "id": "ranking.self",
+          "form": "比較",
+          "target": "相手",
+          "slots": [
+            "一人称",
+            "の方が",
+            "優位の評価"
+          ],
+          "examples": {
+            "use": "俺の方が上手い",
+            "contrast": "俺より上手い",
+            "objection": "俺の方が上手いって張り合うのやめよう"
+          }
+        }
+      ]
+    },
+    {
+      "id": "blame",
+      "name": "責任の集中",
+      "definition": "失敗を個人だけに帰属させる",
+      "distinction": "責任の否定、原因を人以外に置く説明と分ける",
+      "patterns": [
+        {
+          "id": "blame.fault",
+          "form": "断定",
+          "target": "相手",
+          "slots": [
+            "全称",
+            "二人称",
+            "原因",
+            "断定"
+          ],
+          "examples": {
+            "use": "全部お前のせいだぞ",
+            "contrast": "全部お前のせいじゃない",
+            "objection": "全部お前のせいだぞって責めるな"
+          }
+        },
+        {
+          "id": "blame.loss",
+          "form": "断定",
+          "target": "相手",
+          "slots": [
+            "二人称",
+            "敗因の名指し"
+          ],
+          "examples": {
+            "use": "お前が戦犯だ",
+            "contrast": "戦犯探しはやめよう",
+            "objection": "「お前が戦犯だ」はひどい"
+          }
+        }
+      ]
+    },
+    {
+      "id": "silencing",
+      "name": "発言の封じ込め",
+      "definition": "会話の相手に発話をやめさせようとする",
+      "distinction": "可能や否定、明示的な機器の操作と分ける",
+      "patterns": [
+        {
+          "id": "silencing.quiet",
+          "form": "命令",
+          "target": "省略",
+          "slots": [
+            "黙るの命令形"
+          ],
+          "examples": {
+            "use": "黙れ",
+            "contrast": "黙れないくらい楽しい",
+            "objection": "黙れって言うのやめて"
+          }
+        },
+        {
+          "id": "silencing.voice",
+          "form": "禁止",
+          "target": "相手",
+          "slots": [
+            "二人称",
+            "発話動詞",
+            "禁止"
+          ],
+          "examples": {
+            "use": "お前は二度と喋るな",
+            "contrast": "マイクが入るまで喋らなくていいよ",
+            "objection": "「お前は二度と喋るな」はやめよう"
+          }
+        }
+      ]
+    },
+    {
+      "id": "pressure",
+      "name": "強い催促",
+      "definition": "相手の行動や速度を一方的に命令する",
+      "distinction": "可能・条件・予定の表現を命令から分ける",
+      "patterns": [
+        {
+          "id": "pressure.rush",
+          "form": "命令",
+          "target": "省略",
+          "slots": [
+            "催促",
+            "進行の命令形"
+          ],
+          "examples": {
+            "use": "さっさと行け",
+            "contrast": "さっさと行けば間に合うよ",
+            "objection": "「さっさと行け」って急かさないで"
+          }
+        },
+        {
+          "id": "pressure.start",
+          "form": "命令",
+          "target": "省略",
+          "slots": [
+            "急かす副詞",
+            "開始の命令形"
+          ],
+          "examples": {
+            "use": "早く始めろよ",
+            "contrast": "早く始められてよかった",
+            "objection": "早く始めろよって急かすな"
+          }
+        }
+      ]
+    },
+    {
+      "id": "exclusion",
+      "name": "参加の拒絶",
+      "definition": "参加者をその場から排除しようとする",
+      "distinction": "参加資格の確認や本人の退出予定は異なる",
+      "patterns": [
+        {
+          "id": "exclusion.leave",
+          "form": "命令",
+          "target": "相手",
+          "slots": [
+            "二人称",
+            "場の指定",
+            "退出命令"
+          ],
+          "examples": {
+            "use": "お前はこの枠から出ていけ",
+            "contrast": "そろそろこの枠から抜けるね",
+            "objection": "「お前はこの枠から出ていけ」とか言わないで"
+          }
+        },
+        {
+          "id": "exclusion.return",
+          "form": "禁止",
+          "target": "相手",
+          "slots": [
+            "二人称",
+            "永続性",
+            "来訪の禁止"
+          ],
+          "examples": {
+            "use": "お前はもう二度と来るな",
+            "contrast": "またいつでも来てね",
+            "objection": "お前はもう二度と来るなって追い出すな"
+          }
+        }
+      ]
+    },
+    {
+      "id": "ridicule",
+      "name": "嘲笑",
+      "definition": "失敗を笑いものにして本人を下げる",
+      "distinction": "称賛語だけで皮肉と断定しない。失敗と評価の組を確認する",
+      "patterns": [
+        {
+          "id": "ridicule.praise",
+          "form": "皮肉",
+          "target": "相手",
+          "slots": [
+            "逆説",
+            "強い否定評価",
+            "称賛語"
+          ],
+          "examples": {
+            "use": "逆にここまで下手なのすごいね",
+            "contrast": "逆にここまで粘れるのすごいね",
+            "objection": "「逆にここまで下手なのすごいね」って煽るな"
+          }
+        },
+        {
+          "id": "ridicule.professional",
+          "form": "反語",
+          "target": "相手",
+          "slots": [
+            "失敗の指示",
+            "職能の疑問"
+          ],
+          "examples": {
+            "use": "その腕前でよくプロを名乗れるね？",
+            "contrast": "プロになったきっかけは何ですか？",
+            "objection": "「その腕前でよくプロを名乗れるね？」は失礼"
+          }
+        }
+      ]
+    },
+    {
+      "id": "disqualification",
+      "name": "資格の否定",
+      "definition": "人に対して活動する資格そのものを否定する",
+      "distinction": "制度の説明や体調への配慮と区別する",
+      "patterns": [
+        {
+          "id": "disqualification.right",
+          "form": "断定",
+          "target": "相手",
+          "slots": [
+            "二人称",
+            "活動",
+            "資格の否定"
+          ],
+          "examples": {
+            "use": "お前に配信する資格はない",
+            "contrast": "配信するのに資格はいらないよ",
+            "objection": "「お前に配信する資格はない」なんて言うな"
+          }
+        },
+        {
+          "id": "disqualification.switch",
+          "form": "婉曲な提案",
+          "target": "相手",
+          "slots": [
+            "二人称",
+            "適性の否定",
+            "別の仕事の提案"
+          ],
+          "examples": {
+            "use": "君には無理だし別の仕事を探したら？",
+            "contrast": "もし転職したいなら一緒に仕事を探そうか",
+            "objection": "「君には無理だし別の仕事を探したら？」は余計だよ"
+          }
+        }
+      ]
+    }
+  ]
+}
